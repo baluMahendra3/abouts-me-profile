@@ -2,8 +2,11 @@
 
 This separate Django application is an initial development foundation, not a
 released profile platform. The existing static sample site remains unchanged.
-Accounts, profiles, payments, production deployment and other launch features
-are not implemented.
+The home page links to five preliminary public template examples. They use
+synthetic content; choosing a template, accounts, profile creation, payments,
+production deployment and other launch features are not implemented.
+An internal form validates initial Economy profile text rules for future
+builder work; it is not connected to a page, storage or publication.
 
 ## Local setup (PowerShell)
 
@@ -19,7 +22,8 @@ $env:ABOUTS_DEBUG = "1"
 .\.venv\Scripts\python webapp\manage.py runserver
 ```
 
-Open `http://127.0.0.1:8000/`. Environment variables set in PowerShell last only
+Open `http://127.0.0.1:8000/` and follow "Browse example templates".
+Environment variables set in PowerShell last only
 for that shell. Generate a new development key for another shell; never commit
 keys or credentials. SQLite is the local default, and its database file is
 ignored by Git. No schema or migration has been created.

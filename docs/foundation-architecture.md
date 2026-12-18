@@ -29,6 +29,16 @@ microservices or speculative data models are introduced here.
 
 ## Verification and next work
 
+The initial Economy profile content form checks the recorded text limits in
+both incomplete and complete modes. Complete mode checks the initial
+professional, business and general required fields; incomplete mode permits
+empty content. A profile type is needed to choose the initial rules. This is
+an internal building block, not a save, authorization or publication gate:
+administrator-configurable categories, field rules, section limits, storage
+and revalidation at publication remain to be designed and implemented. Python
+character counts are used, including leading and trailing spaces; confirm
+user-facing Unicode counting semantics before defining a UI counter.
+
 The foundation's focused tests cover its initial response, unknown routes, and
 database configuration including missing and unsupported values. See
 [developer setup](../webapp/README.md) for commands and limitations.

@@ -45,9 +45,9 @@ Full details and exact rules remain in [first-release scope](business-context.md
 
 | ID | Status | Pending work / source |
 | --- | --- | --- |
-| R1-08 | Backlog | Browse templates before signup; create profiles for varied subjects, category-required fields and administrator configuration. [Self-service](business-context.md#self-service-profile-creation) |
-| R1-09 | Backlog | Five Economy templates: two professional, two business, one general; single-page navigation, prescribed fields and sections, presets and text limits. [Templates](business-context.md#initial-economy-templates) |
-| R1-10 | Backlog | Content and images: input guidance, limits, allowed image formats/size, optional photos, section rename/reorder and tier limits. |
+| R1-08 | In progress | Public browsing of preliminary examples added 18 December 2026; profile creation, category-required fields and administrator configuration remain open. [Self-service](business-context.md#self-service-profile-creation) |
+| R1-09 | In progress | Five preliminary examples added; full usable Economy templates, editable sections, presets and text limits remain open. [Templates](business-context.md#initial-economy-templates) |
+| R1-10 | In progress | Initial Economy text-limit validation added 18 December 2026; user-facing guidance, images, section controls and tier limits remain open. |
 | R1-11 | Backlog | Desktop/mobile preview, mobile Edit/Preview tabs, customization and accessible interactions. |
 | R1-12 | Backlog | Autosave/manual save, saving/saved/error states, retry preserving edits, and editing/publication validation. |
 | R1-13 | Backlog | One unpublished draft per account, including edits to published profiles; three-month review, reminders, extension and last-published preservation. |
@@ -157,7 +157,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | A-06 | Backlog | A-05 | Design accounts, profiles, drafts, published versions, templates and subscriptions data models and lifecycle. |
 | A-07 | Backlog | A-05, P-06 | Design payment-attempt and renewal states, provider events/status checks, reconciliation, concurrency and duplicate prevention. |
 | A-08 | Backlog | A-05, R1-29, R1-33 | Design tickets, content moderation, roles, authorization and administrator audit boundaries. |
-| A-09 | Backlog | A-03, R1-08 to R1-19 | Inventory screens and navigation; design mobile/desktop edit, preview, publication and error-recovery journeys. |
+| A-09 | In progress | A-03, R1-08 to R1-19 | Initial public catalog and example-preview navigation implemented; mobile/desktop editing, publication and error-recovery designs remain open. |
 | A-10 | Backlog | A-05, P-07 | Document trust boundaries, threat and privacy risks, account recovery, data retention and specialist-review dependencies. |
 | A-11 | Backlog | A-05, R1-35 to R1-39 | Design India hosting, backup/restore, monitoring, incident response, performance and accessibility verification. |
 | A-12 | Backlog | A-05, PX-01 to PX-04 | Propose support investigation, logs and reprocessing design; retain provisional scope and obtain decisions before implementation. |
@@ -187,8 +187,8 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-11 | Backlog | R1-02, R1-03 | Implement authenticator enrollment and independent second-factor checks. |
 | D-12 | Backlog | R1-03, R1-04 | Implement identity linking, account recovery, contact changes, lockout and security alerts. |
 | D-13 | Backlog | R1-05 to R1-07, P-07 | Implement applicable privacy, deletion request, guardian and abuse safeguards after required policy decisions. |
-| D-14 | Backlog | R1-08, R1-09 | Implement public template browsing and the five Economy template choices. |
-| D-15 | Backlog | R1-09, R1-10 | Implement category fields, sections, presets, text and media limits, and administrator field configuration. |
+| D-14 | In progress | R1-08, R1-09 | Assistant implemented public browsing of five preliminary synthetic examples on 18 December 2026. Focused Django checks and tests cover public listing, examples and missing routes; local browser rendering was inspected. Template selection and usable profile rendering remain open; see [setup](../webapp/README.md). No independent agent review performed. |
+| D-15 | In progress | R1-09, R1-10 | Assistant added internal Economy content validation on 18 December 2026; tests cover incomplete/complete modes, required fields and length boundaries. Not connected to a UI or storage; administrator-configurable fields, sections, presets and media remain open. No independent agent review performed. |
 | D-16 | Backlog | R1-11, R1-12 | Implement mobile and desktop editing, preview, autosave, manual save and failed-save recovery. |
 | D-17 | Backlog | R1-13, R1-14 | Implement draft limit, retention review/reminders and template switching with compatible-content preservation. |
 | D-18 | Backlog | R1-15 to R1-17 | Implement publication, draft changes, address validation/reservation and voluntary unpublishing. |

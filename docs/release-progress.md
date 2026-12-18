@@ -15,7 +15,7 @@ Snapshot: 18 December 2026. Source of business rules and full details: [business
 | ID | Status | Work / evidence and next action |
 | --- | --- | --- |
 | P-01 | Done | Business context and four role definitions are tracked in the repository at commit `7dca2f3`. This documents planning, not platform delivery. |
-| P-02 | In progress | Progress Agent and this baseline are local changes; validate and publish only when authorized. |
+| P-02 | Done | Progress Agent and tracker baseline were published in commits `aa45528` and `aef63fb`; later updates continue as work progresses. |
 | P-03 | Blocked | Shared GitHub backlog discovery: repository lookup failed with available access; verify repository access before reconciling issues or creating a board. |
 | P-04 | In progress | [Feasibility assessment](architecture-feasibility.md#8-budget-feasibility-framework) drafted 18 December 2026 by Architect Agent; actual team capacity, supplier quotes, total cost and launch feasibility remain unverified. Next: obtain inputs and calculate scenarios. |
 | P-05 | In progress | [Initial architecture](architecture-feasibility.md) drafted by Architect Agent. On 18 December 2026 the owner selected Django and PostgreSQL for starting development; see [foundation decision](foundation-architecture.md). Technical-team review, provider verification and release approval remain open. |
@@ -170,7 +170,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | ID | Status | Parent / prerequisite | Small task and completion evidence |
 | --- | --- | --- | --- |
 | D-01 | In progress | A-04, A-05 | Assistant created the separate [application foundation](../webapp/README.md) on 18 December 2026 without changing the existing sample files; local checks pass. Technical review and PostgreSQL connectivity verification remain open. |
-| D-02 | In progress | A-14 | Six focused local tests and Django system check passed on 18 December 2026; dependency locking and an agreed CI environment remain open. |
+| D-02 | In progress | A-14 | [GitHub Actions workflow](../.github/workflows/django-tests.yml) added for Python 3.12 checks and tests on 18 December 2026; remote run verification and dependency locking remain open. Local suite previously passed 20 tests. |
 | D-03 | In progress | A-10, A-14 | Local settings require an environment-provided secret. Production secrets and environment separation remain undesigned and unverified. |
 | D-04 | Backlog | A-06 | Implement initial persistence and safe schema migration mechanism. |
 | D-05 | Backlog | A-05, A-09 | Establish shared accessible UI navigation, form validation, loading and error patterns. |

@@ -42,3 +42,12 @@ This setup is for local development only. Production secrets, allowed hosts,
 HTTPS, database provisioning, backups, deployment and operational controls
 must be designed and verified before deployment. `ABOUTS_DEBUG=1` enables
 Django's development debug mode and must not be used in production.
+
+## Automated checks
+
+The GitHub Actions workflow runs Django checks and tests on pushes to `main`
+and pull requests targeting `main`, and can be started manually. It uses a
+Windows runner, Python 3.12, an isolated SQLite configuration, and a
+non-production test key; it does not deploy or connect to PostgreSQL.
+Runner usage may be subject to repository billing limits. Dependencies are not
+yet locked, and a successful run does not establish production readiness.

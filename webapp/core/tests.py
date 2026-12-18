@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
+from django.urls import reverse
 
 from config.settings import BASE_DIR, database_settings
 
@@ -15,6 +16,40 @@ class FoundationTests(SimpleTestCase):
 
     def test_unknown_path_is_not_found(self):
         self.assertEqual(self.client.get("/not-a-page").status_code, 404)
+
+    def test_public_catalog_links_to_five_examples(self):
+        response = self.client.get(reverse("template-catalog"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Profile creation and template selection are not available yet.")
+        expected = (
+            ("professional-classic", "Professional Classic"),
+            ("professional-modern", "Professional Modern"),
+            ("business-classic", "Business Classic"),
+            ("business-modern", "Business Modern"),
+            ("general-simple", "General Simple"),
+        )
+        self.assertEqual(len(response.context["templates"]), 5)
+        categories = [item["category"] for item in response.context["templates"]]
+        self.assertCountEqual(
+            categories, ["Professional", "Professional", "Business", "Business", "General"]
+        )
+        for slug, name in expected:
+            with self.subTest(slug=slug):
+                self.assertContains(response, reverse("template-preview", args=[slug]))
+                self.assertContains(response, name)
+                preview = self.client.get(reverse("template-preview", args=[slug]))
+                self.assertEqual(preview.status_code, 200)
+                self.assertContains(preview, name)
+                self.assertContains(preview, "Example only")
+                self.assertContains(preview, 'id="contact"')
+
+    def test_home_links_to_catalog(self):
+        response = self.client.get(reverse("index"))
+        self.assertContains(response, reverse("template-catalog"))
+
+    def test_unrecognized_template_is_not_found(self):
+        response = self.client.get(reverse("template-preview", args=["unknown"]))
+        self.assertEqual(response.status_code, 404)
 
 
 class DatabaseConfigurationTests(SimpleTestCase):

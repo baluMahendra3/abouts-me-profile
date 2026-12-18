@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}abouts.me{% endblock %}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f7fb; color: #17233c; font: 1rem/1.6 system-ui, sans-serif; }
+    a { color: #174eae; }
+    a:focus-visible { outline: 3px solid #b65b00; outline-offset: 3px; }
+    .site-header, main { max-width: 70rem; margin: auto; padding: 1rem 1.5rem; }
+    .site-header { border-bottom: 1px solid #d5dce9; }
+    .site-header a { font-weight: 700; }
+    main { padding-bottom: 3rem; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; padding: 0; list-style: none; }
+    .card, .example { background: white; border: 1px solid #cbd4e4; border-radius: .75rem; padding: 1.5rem; }
+    .card h2 { margin: .25rem 0; }
+    .badge { color: #415473; font-size: .9rem; font-weight: 600; }
+    .notice { border-left: .3rem solid #285aac; padding: .5rem 1rem; background: #e9f1ff; }
+    .example { margin-top: 1.5rem; }
+    .example-header { padding: 1rem; border-left: .35rem solid #285aac; }
+    .example.modern .example-header { background: #143859; color: white; border: 0; border-radius: .5rem; }
+    .example.modern .example-header .badge { color: white; }
+    .example.simple .example-header { border-color: #916100; }
+    .example nav ul { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; padding: 0; list-style: none; }
+    .example section { border-top: 1px solid #d5dce9; padding: .5rem 0; }
+  </style>
+</head>
+<body>
+  <header class="site-header"><a href="{% url 'index' %}">abouts.me</a></header>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

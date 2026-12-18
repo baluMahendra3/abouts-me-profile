@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}
+{% block title %}Example templates - abouts.me{% endblock %}
+{% block content %}
+<h1>Explore example templates</h1>
+<p class="notice">These are early examples. Profile creation and template selection are not available yet.</p>
+<ul class="cards">
+  {% for item in templates %}
+  <li class="card">
+    <span class="badge">{{ item.category }}</span>
+    <h2>{{ item.name }}</h2>
+    <p><a href="{% url 'template-preview' item.slug %}">View {{ item.name }} example</a></p>
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}

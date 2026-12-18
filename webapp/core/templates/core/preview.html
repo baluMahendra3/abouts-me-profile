@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+{% block title %}{{ profile_template.name }} example - abouts.me{% endblock %}
+{% block content %}
+<p><a href="{% url 'template-catalog' %}">Back to example templates</a></p>
+<h1>{{ profile_template.name }}</h1>
+<p class="notice">Example only: this is not a published profile. Editing and template selection are not available yet.</p>
+<article class="example {{ profile_template.style }}" aria-label="Example profile">
+  <header class="example-header">
+    <p class="badge">{{ profile_template.category }} example</p>
+    <h2>{{ profile_template.example_title }}</h2>
+    {% if profile_template.example_subtitle %}<p>{{ profile_template.example_subtitle }}</p>{% endif %}
+    <p>{{ profile_template.example_description }}</p>
+  </header>
+  <nav aria-label="Example profile sections">
+    <ul>
+      <li><a href="#about">About</a></li>
+      <li><a href="#services">Services</a></li>
+      <li><a href="#achievements">Achievements</a></li>
+      <li><a href="#gallery">Gallery</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+  </nav>
+  <section id="about"><h3>About</h3><p>Your information can appear here.</p></section>
+  <section id="services"><h3>Services</h3><p>Your information can appear here.</p></section>
+  <section id="achievements"><h3>Achievements</h3><p>Your information can appear here.</p></section>
+  <section id="gallery"><h3>Gallery</h3><p>Your information can appear here.</p></section>
+  <section id="contact"><h3>Contact</h3><p>Your information can appear here.</p></section>
+</article>
+{% endblock %}

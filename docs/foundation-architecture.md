@@ -117,10 +117,15 @@ microservices or speculative data models are introduced here.
 - Internal sign-in lockout operations record linked-account failures and create
   a 30-minute restriction after five failures in a 15-minute window, including
   the boundary. Attempts during a restriction do not extend it; clock rollback
-  fails closed. An internal password-plus-authenticator check holds the account
-  lock while checking both factors and recording failures. It does not resolve
-  a sign-in identity, issue a session or authorize publication. A future public
-  flow must safely resolve verified identities, prevent account enumeration,
+  fails closed. Each new lockout creates one undelivered notice event in the
+  same transaction; an event write failure rolls back and raises an error.
+  Historical lockouts are not backfilled. A future flow must fail closed on
+  these errors and implement durable, idempotent delivery and retry to a
+  verified contact. An
+  internal password-plus-authenticator check holds the account lock while
+  checking both factors and recording failures. It does not resolve a sign-in
+  identity, issue a session or authorize publication. A future public flow
+  must safely resolve verified identities, prevent account enumeration,
   enforce independent factors for every method, manage sessions and deliver
   the required alerts.
   Failure and lockout records currently have no automatic cleanup or tamper-proof

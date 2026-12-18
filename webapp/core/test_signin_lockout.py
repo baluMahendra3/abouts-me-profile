@@ -10,7 +10,7 @@ from django.db import DatabaseError, close_old_connections, connection, connecti
 from django.test import TestCase, TransactionTestCase
 
 from core.models import Account
-from identity.models import SignInFailure, SignInLockout
+from identity.models import SignInFailure, SignInLockout, SignInLockoutNotice
 from identity.signin_lockout import (
     SignInLocked,
     SignInLockoutError,
@@ -36,6 +36,7 @@ class SignInLockoutTests(TestCase):
     def test_fifth_failure_restricts_signin_for_thirty_minutes(self):
         for minute in range(4):
             self.assertIsNone(self.record(self.start + timedelta(minutes=minute)))
+        self.assertFalse(SignInLockoutNotice.objects.exists())
         self.check(self.start + timedelta(minutes=4))
         fifth = self.start + timedelta(minutes=4)
         until = fifth + timedelta(minutes=30)
@@ -45,6 +46,9 @@ class SignInLockoutTests(TestCase):
         self.assertEqual(error.exception.until, until)
         self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 5)
         self.assertEqual(SignInLockout.objects.filter(account=self.account).count(), 1)
+        notice = SignInLockoutNotice.objects.get(lockout__account=self.account)
+        self.assertEqual(notice.created_at, fifth)
+        self.assertEqual(notice.lockout.locked_until, until)
         self.account.user.refresh_from_db()
         self.assertFalse(self.account.user.is_active)
 
@@ -73,6 +77,7 @@ class SignInLockoutTests(TestCase):
             self.assertEqual(error.exception.until, until)
         self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 5)
         self.assertEqual(SignInLockout.objects.filter(account=self.account).count(), 1)
+        self.assertEqual(SignInLockoutNotice.objects.filter(lockout__account=self.account).count(), 1)
         self.check(until)
         self.assertIsNone(self.record(until))
         self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 6)
@@ -126,6 +131,16 @@ class SignInLockoutTests(TestCase):
         self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 4)
         self.assertFalse(SignInLockout.objects.exists())
 
+    def test_failed_notice_write_rolls_back_failure_and_lockout(self):
+        for _ in range(4):
+            self.record(self.start)
+        with patch.object(SignInLockoutNotice.objects, "create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaises(DatabaseError):
+                self.record(self.start)
+        self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 4)
+        self.assertFalse(SignInLockout.objects.exists())
+        self.assertFalse(SignInLockoutNotice.objects.exists())
+
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class SignInLockoutConcurrencyTests(TransactionTestCase):
@@ -159,3 +174,4 @@ class SignInLockoutConcurrencyTests(TransactionTestCase):
         self.assertEqual({until for _, until in results}, {self.start + timedelta(minutes=30)})
         self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 5)
         self.assertEqual(SignInLockout.objects.filter(account=self.account).count(), 1)
+        self.assertEqual(SignInLockoutNotice.objects.filter(lockout__account=self.account).count(), 1)

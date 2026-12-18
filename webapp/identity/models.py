@@ -57,3 +57,10 @@ class SignInLockout(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["account", "locked_until"])]
+
+
+class SignInLockoutNotice(models.Model):
+    lockout = models.OneToOneField(
+        SignInLockout, on_delete=models.PROTECT, related_name="notice"
+    )
+    created_at = models.DateTimeField()

@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.models import Account
-from identity.models import SignInFailure, SignInLockout
+from identity.models import SignInFailure, SignInLockout, SignInLockoutNotice
 
 
 class SignInLockoutError(Exception):
@@ -70,5 +70,6 @@ def record_signin_failure(*, account: Account) -> datetime | None:
         if failures < 5:
             return None
         until = now + timedelta(minutes=30)
-        SignInLockout.objects.create(account=locked, started_at=now, locked_until=until)
+        lockout = SignInLockout.objects.create(account=locked, started_at=now, locked_until=until)
+        SignInLockoutNotice.objects.create(lockout=lockout, created_at=now)
         return until

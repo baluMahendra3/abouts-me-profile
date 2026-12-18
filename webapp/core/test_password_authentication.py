@@ -13,7 +13,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 
 from core.models import Account
 from identity.authenticator import begin_authenticator_enrollment, confirm_authenticator
-from identity.models import SignInFailure, SignInLockout
+from identity.models import SignInFailure, SignInLockout, SignInLockoutNotice
 from identity.password_authentication import check_password_and_authenticator
 
 
@@ -101,6 +101,17 @@ class PasswordAuthenticationTests(TestCase):
             with self.assertRaises(DatabaseError):
                 self.check("Wrong!Passphrase", self.totp.at(self.at))
         self.assertFalse(SignInFailure.objects.filter(account=self.account).exists())
+
+    def test_notice_write_error_is_not_treated_as_success(self):
+        code = self.totp.at(self.at)
+        for _ in range(4):
+            self.assertFalse(self.check("Wrong!Passphrase", code))
+        with patch.object(SignInLockoutNotice.objects, "create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaises(DatabaseError):
+                self.check("Wrong!Passphrase", code)
+        self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 4)
+        self.assertFalse(SignInLockout.objects.filter(account=self.account).exists())
+        self.assertFalse(SignInLockoutNotice.objects.exists())
 
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")

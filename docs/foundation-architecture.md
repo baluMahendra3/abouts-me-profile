@@ -94,6 +94,13 @@ microservices or speculative data models are introduced here.
   change an already verified email. Contact changes, recovery, delivery
   reliability, rate limiting, retention, privacy review and SMTPUTF8 provider
   support remain open. No automatic cleanup of verification records occurs.
+- An internal setup operation creates an inactive password identity and email
+  challenge in one transaction. Invalid input or a challenge write failure
+  rolls back the identity link, and pre-existing contact records are not
+  overwritten or automatically linked. The returned token is secret. A caller
+  can itself be inside a larger transaction, so future delivery must only occur
+  after the outermost commit, with durable failure handling; this operation does
+  not deliver email, activate an account or expose signup.
 - Internal authenticator enrollment stores a Fernet-encrypted TOTP secret using
   the separate environment-provided `ABOUTS_MFA_ENCRYPTION_KEY`. It uses
   six-digit, 30-second codes with a provisional one-step clock-drift window,

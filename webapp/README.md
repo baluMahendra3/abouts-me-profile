@@ -44,7 +44,9 @@ validation and hashing; it does not verify contact ownership or enable access.
 Internal email-verification operations support five-minute single-use tokens
 and international addresses. They do not send email or expose login, and must
 not be used with real customer data until provider and privacy safeguards are
-implemented. Use Python 3.12 for the documented setup.
+implemented. An internal setup operation creates the inactive identity and
+verification challenge atomically; it is not customer signup. Use Python 3.12
+for the documented setup.
 Internal authenticator enrollment encrypts its secret using a separate
 `ABOUTS_MFA_ENCRYPTION_KEY` and checks time-based codes. It does not expose
 sign-in, rate limiting, recovery, key rotation or a customer interface; do not

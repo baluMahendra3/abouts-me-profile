@@ -122,12 +122,14 @@ microservices or speculative data models are introduced here.
   Historical lockouts are not backfilled. A future flow must fail closed on
   these errors and implement durable, idempotent delivery and retry to a
   verified contact. An
-  internal password-plus-authenticator check holds the account lock while
-  checking both factors and recording failures. It does not resolve a sign-in
-  identity, issue a session or authorize publication. A future public flow
-  must safely resolve verified identities, prevent account enumeration,
-  enforce independent factors for every method, manage sessions and deliver
-  the required alerts.
+  internal password-plus-authenticator check can resolve a verified email,
+  lock and recheck its ownership, then check both factors and record failures.
+  Unknown or invalid emails perform dummy password work, but this alone does
+  not establish timing or enumeration resistance. The check does not issue a
+  session or authorize publication. A future public flow must verify
+  anti-enumeration behavior, add global/IP throttling, enforce independent
+  factors for every method, manage sessions and deliver the required alerts.
+  Future contact changes must use a consistent account-then-contact lock order.
   Failure and lockout records currently have no automatic cleanup or tamper-proof
   audit controls. Retention, privacy, notifications, integration and independent
   security review remain open; do not use real customer data. Rolling back the

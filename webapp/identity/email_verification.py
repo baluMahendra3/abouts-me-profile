@@ -18,7 +18,7 @@ class EmailVerificationError(Exception):
     pass
 
 
-def _normalize_email(address: str) -> tuple[str, str]:
+def normalize_email(address: str) -> tuple[str, str]:
     if not isinstance(address, str) or len(address) > 254:
         raise ValidationError("Enter a valid email address.", code="invalid_email")
     try:
@@ -44,7 +44,7 @@ def _locked_account(account: Account) -> Account:
 
 def issue_email_verification(*, account: Account, address: str) -> str:
     """Return a secret for a future delivery mechanism; do not log or persist it."""
-    normalized, key = _normalize_email(address)
+    normalized, key = normalize_email(address)
     token = secrets.token_urlsafe(32)
     token_digest = hashlib.sha256(token.encode("ascii")).hexdigest()
 

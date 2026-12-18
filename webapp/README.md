@@ -56,11 +56,11 @@ or changing it makes existing secrets unreadable; rotation and recovery
 procedures remain undesigned.
 An internal lockout service records failures and models the five-attempt,
 30-minute restriction. It creates an undelivered notice event for each new
-lockout. An internal check combines password, authenticator and lockout in one
-transaction, but does not resolve an identity, create a session, expose sign-in
-or send alerts. Records have no automatic retention cleanup; do not use this
-with real customer data before privacy, notification and public authentication
-safeguards are designed.
+lockout. An internal check can resolve a verified email and combine password,
+authenticator and lockout checks in one transaction. It does not create a
+session, expose sign-in or send alerts. Records have no automatic retention
+cleanup; do not use this with real customer data before privacy, notification,
+anti-enumeration and public authentication safeguards are designed.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
 

@@ -5,6 +5,19 @@
 <h1>{{ profile_template.name }}</h1>
 <p class="notice">Example only: this is not a published profile. Creating a profile is not available yet.</p>
 <p><a href="{% url 'try-template' profile_template.slug %}">Try an unsaved preview</a></p>
+<fieldset id="section-chooser" class="section-chooser" hidden>
+  <legend>Choose sections for this example</legend>
+  <p>Choose up to five sections. Your selection is not saved.</p>
+  <div class="section-choices">
+    <label><input type="checkbox" data-section="about" checked> About</label>
+    <label><input type="checkbox" data-section="services" checked> Services</label>
+    <label><input type="checkbox" data-section="achievements" checked> Achievements</label>
+    <label><input type="checkbox" data-section="gallery" checked> Gallery</label>
+    <label><input type="checkbox" data-section="contact" checked> Contact</label>
+    <label><input type="checkbox" data-section="custom"> Custom text</label>
+  </div>
+  <p id="section-status" role="status">5 of 5 sections selected.</p>
+</fieldset>
 <article class="example {{ profile_template.style }}" aria-label="Example profile">
   <header class="example-header">
     <p class="badge">{{ profile_template.category }} example</p>
@@ -12,13 +25,14 @@
     {% if profile_template.example_subtitle %}<p>{{ profile_template.example_subtitle }}</p>{% endif %}
     <p>{{ profile_template.example_description }}</p>
   </header>
-  <nav aria-label="Example profile sections">
+  <nav id="example-section-nav" aria-label="Example profile sections">
     <ul>
-      <li><a href="#about">About</a></li>
-      <li><a href="#services">Services</a></li>
-      <li><a href="#achievements">Achievements</a></li>
-      <li><a href="#gallery">Gallery</a></li>
-      <li><a href="#contact">Contact</a></li>
+      <li data-section-link="about"><a href="#about">About</a></li>
+      <li data-section-link="services"><a href="#services">Services</a></li>
+      <li data-section-link="achievements"><a href="#achievements">Achievements</a></li>
+      <li data-section-link="gallery"><a href="#gallery">Gallery</a></li>
+      <li data-section-link="contact"><a href="#contact">Contact</a></li>
+      <li data-section-link="custom" hidden><a href="#custom">Custom text</a></li>
     </ul>
   </nav>
   <section id="about"><h3>About</h3><p>Your information can appear here.</p></section>
@@ -26,5 +40,30 @@
   <section id="achievements"><h3>Achievements</h3><p>Your information can appear here.</p></section>
   <section id="gallery"><h3>Gallery</h3><p>Your information can appear here.</p></section>
   <section id="contact"><h3>Contact</h3><p>Your information can appear here.</p></section>
+  <section id="custom" hidden><h3>Custom text</h3><p>Your information can appear here.</p></section>
 </article>
+<script>
+  (() => {
+    const chooser = document.getElementById("section-chooser");
+    const choices = Array.from(chooser.querySelectorAll("input[data-section]"));
+    const status = document.getElementById("section-status");
+    const nav = document.getElementById("example-section-nav");
+
+    chooser.addEventListener("change", (event) => {
+      const selected = choices.filter((choice) => choice.checked);
+      if (selected.length > 5) {
+        event.target.checked = false;
+        status.textContent = "Choose up to five sections. Remove one before choosing another.";
+        return;
+      }
+      for (const choice of choices) {
+        document.getElementById(choice.dataset.section).hidden = !choice.checked;
+        nav.querySelector(`[data-section-link="${choice.dataset.section}"]`).hidden = !choice.checked;
+      }
+      nav.hidden = selected.length === 0;
+      status.textContent = `${selected.length} of 5 sections selected.`;
+    });
+    chooser.hidden = false;
+  })();
+</script>
 {% endblock %}

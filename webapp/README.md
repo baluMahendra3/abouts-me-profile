@@ -4,6 +4,9 @@ This separate Django application is an initial development foundation, not a
 released profile platform. The repository's static root page is a placeholder.
 The local Django home page links to five preliminary public template examples. Each has a
 temporary, unsaved text preview; do not enter personal or sensitive information.
+With JavaScript, example pages also let visitors try choosing up to five of six
+sample sections. The choice is not saved; without JavaScript, the original five
+sample sections remain visible.
 With JavaScript enabled, the example updates while typing and offers Edit and
 Preview controls on small screens. Users can view the preview at approximate
 mobile or desktop widths, scrolling horizontally where necessary; this is not

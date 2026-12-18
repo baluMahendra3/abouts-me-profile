@@ -70,6 +70,15 @@ class FoundationTests(SimpleTestCase):
         response = self.client.get(reverse("template-preview", args=["unknown"]))
         self.assertEqual(response.status_code, 404)
 
+    def test_example_section_chooser_has_static_fallback(self):
+        response = self.client.get(reverse("template-preview", args=["business-classic"]))
+        self.assertContains(response, 'id="section-chooser"')
+        self.assertContains(response, 'id="section-chooser" class="section-chooser" hidden')
+        self.assertContains(response, '<section id="custom" hidden>')
+        self.assertContains(response, '<li data-section-link="custom" hidden>')
+        self.assertContains(response, '<section id="about">')
+        self.assertContains(response, '<section id="contact">')
+
 
 class DatabaseConfigurationTests(SimpleTestCase):
     @patch.dict(os.environ, {}, clear=True)

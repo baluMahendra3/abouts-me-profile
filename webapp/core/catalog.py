@@ -7,6 +7,7 @@ ECONOMY_SECTIONS = (
     ("custom", "Custom text"),
 )
 MAX_ECONOMY_SECTIONS = 5
+MAX_SECTION_TITLE_LENGTH = 100
 
 
 TEMPLATES = (

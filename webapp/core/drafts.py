@@ -5,7 +5,12 @@ from django.core.exceptions import ValidationError
 from django.db.models import F
 from django.utils import timezone
 
-from core.catalog import ECONOMY_SECTIONS, MAX_ECONOMY_SECTIONS, find_template
+from core.catalog import (
+    ECONOMY_SECTIONS,
+    MAX_ECONOMY_SECTIONS,
+    MAX_SECTION_TITLE_LENGTH,
+    find_template,
+)
 from core.models import Account, Draft
 from core.profile_content import EconomyProfileContentForm
 
@@ -49,7 +54,7 @@ def _validate_template(template_slug: str, profile_type: str) -> None:
 def _draft_at_revision(*, owner: Account, draft_id: UUID, expected_revision: int) -> Draft:
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValueError("Expected revision must be a non-negative integer.")
-    draft = Draft.objects.only("content", "template_slug").filter(
+    draft = Draft.objects.only("content", "template_slug", "section_titles").filter(
         pk=draft_id, owner_id=owner.pk, revision=expected_revision
     ).first()
     if draft is None:
@@ -121,9 +126,7 @@ def switch_draft_template(
     )
 
 
-def select_draft_sections(
-    *, owner: Account, draft_id: UUID, expected_revision: int, sections: list[str]
-) -> int:
+def _validated_sections(sections: object) -> list[str]:
     if not isinstance(sections, list):
         raise ValidationError("Sections must be a list of section names.")
     if len(sections) > MAX_ECONOMY_SECTIONS:
@@ -134,8 +137,53 @@ def select_draft_sections(
         slug not in ECONOMY_SECTION_SLUGS for slug in sections
     ):
         raise ValidationError("Choose distinct, supported sections.")
+    return list(sections)
+
+
+def _validated_section_titles(titles: object) -> dict[str, str]:
+    if not isinstance(titles, dict) or any(
+        not isinstance(slug, str)
+        or slug not in ECONOMY_SECTION_SLUGS
+        or not isinstance(title, str)
+        or not title.strip()
+        or len(title) > MAX_SECTION_TITLE_LENGTH
+        for slug, title in titles.items()
+    ):
+        raise ValidationError("Stored section names are invalid.")
+    return dict(titles)
+
+
+def draft_sections(draft: Draft) -> list[tuple[str, str]]:
+    sections = _validated_sections(draft.section_order)
+    titles = _validated_section_titles(draft.section_titles)
+    defaults = dict(ECONOMY_SECTIONS)
+    return [(slug, titles.get(slug, defaults[slug])) for slug in sections]
+
+
+def select_draft_sections(
+    *, owner: Account, draft_id: UUID, expected_revision: int, sections: list[str]
+) -> int:
+    cleaned = _validated_sections(sections)
     _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
     return _write_draft(
         owner=owner, draft_id=draft_id, expected_revision=expected_revision,
-        section_order=sections,
+        section_order=cleaned,
+    )
+
+
+def rename_draft_section(
+    *, owner: Account, draft_id: UUID, expected_revision: int, section: str, title: str
+) -> int:
+    if not isinstance(section, str) or section not in ECONOMY_SECTION_SLUGS:
+        raise ValidationError("Choose a supported section.")
+    if not isinstance(title, str) or not title.strip():
+        raise ValidationError("Section name must not be blank.")
+    if len(title) > MAX_SECTION_TITLE_LENGTH:
+        raise ValidationError(f"Section name must not exceed {MAX_SECTION_TITLE_LENGTH} characters.")
+    draft = _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    titles = _validated_section_titles(draft.section_titles)
+    titles[section] = title
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+        section_titles=titles,
     )

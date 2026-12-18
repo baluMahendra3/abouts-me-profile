@@ -41,13 +41,16 @@ microservices or speculative data models are introduced here.
   The internal open-or-create operation returns whether it created a draft; an
   existing draft is returned unchanged. A future interface must explain the
   one-draft limit and offer to open it, not claim new input was saved.
-  An internal revision-checked operation stores an ordered selection of up to
-  five distinct Economy section types; removing a selection does not delete
-  draft text. Existing drafts receive an empty selection rather than inferred
-  section choices. The selection and public example use the same section
-  catalog and limit. Renaming, per-section content, saved-profile UI and
-  publication rules remain open. Rolling back the section-order migration
-  would discard saved choices and requires a backup and appropriate approval.
+  Internal revision-checked operations store an ordered selection of up to
+  five distinct Economy section types and custom section names. Removing a
+  selection does not delete draft text or the hidden section's custom name.
+  The provisional section-name limit is 100 characters, counting spaces; confirm
+  this rule before customer use. Existing drafts receive empty selections and
+  custom names rather than inferred choices. The selection and public example
+  use the same section catalog and limit. Per-section content, saved-profile UI
+  and publication rules remain open. Rolling back the section-order or
+  section-title migrations would discard saved choices or names and requires
+  a backup and appropriate approval.
   Cross-category switching is blocked until compatible field mapping is defined.
   They have no public routes, login, published-profile
   link or customer-data safeguards. Callers must derive the owner from a future
@@ -103,7 +106,7 @@ authorization or publication gate:
 administrator-configurable categories, field rules, section limits, storage
 and revalidation at publication remain to be designed and implemented. The
 draft store currently supports only the initial text fields, ordered section
-selection and same-category template selection; it rejects unknown
+selection, section renaming and same-category template selection; it rejects unknown
 fields rather than silently discarding them. Saves must include every supported
 field, even when empty, so a partial request cannot erase omitted content. Apart
 from the internal review-date helpers above, it does not yet support editing

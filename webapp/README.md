@@ -22,9 +22,11 @@ Customer sign-in, a saved-profile editor, payments, production deployment and
 other launch features are not implemented. An internal, unexposed draft-storage
 foundation validates initial Economy text, returns an existing draft without
 overwriting it, supports same-category template selection and prevents stale
-saves. It also stores an ordered selection of up to five Economy sections
-without deleting the existing draft text. Existing drafts start with no
-selected sections; section editing is not connected to a customer interface.
+saves. It also stores an ordered selection of up to five Economy sections and
+their custom names without deleting existing draft text or hidden names.
+Section names use a provisional 100-character limit. Existing drafts start
+with no selected sections or custom names; section editing is not connected to
+a customer interface.
 This foundation is not connected to the preview,
 authentication, or publication.
 A separate internal review helper identifies drafts due for review and stores

@@ -22,7 +22,9 @@ from core.draft_reviews import DraftReviewConflict, extend_draft_review, review_
 from core.drafts import (
     DraftWriteConflict,
     create_draft,
+    draft_sections,
     open_or_create_draft,
+    rename_draft_section,
     save_draft,
     select_draft_sections,
     switch_draft_template,
@@ -192,6 +194,100 @@ class DraftStorageTests(TestCase):
         self.assertEqual(draft.revision, 0)
         self.assertEqual(draft.content, self.content)
 
+    def test_section_names_survive_reordering_hiding_and_template_switching(self):
+        content = {**self.content, "profile_type": "professional", "role_or_category": "Example"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="professional-classic")
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            sections=["about", "custom"],
+        )
+        revision = rename_draft_section(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            section="about", title=" Our story ",
+        )
+        revision = rename_draft_section(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            section="custom", title="More",
+        )
+        revision = save_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision, content=content
+        )
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision, sections=["custom"]
+        )
+        revision = switch_draft_template(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            template_slug="professional-modern",
+        )
+        select_draft_sections(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            sections=["custom", "about", "contact"],
+        )
+        draft.refresh_from_db()
+        self.assertEqual(
+            draft_sections(draft),
+            [("custom", "More"), ("about", " Our story "), ("contact", "Contact")],
+        )
+        self.assertEqual(draft.content, content)
+
+    def test_invalid_section_names_do_not_change_the_draft(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        invalid = (
+            ("unknown", "Valid"),
+            ("about", ""),
+            ("about", "  "),
+            ("about", "x" * 101),
+            ("about", 1),
+            ([], "Valid"),
+        )
+        for section, title in invalid:
+            with self.subTest(section=section, title=title), self.assertRaises(ValidationError):
+                rename_draft_section(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                    section=section, title=title,
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_titles, {})
+        self.assertEqual(draft.revision, 0)
+        self.assertEqual(draft.content, self.content)
+
+    def test_section_name_accepts_the_exact_unicode_character_limit(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        name = "\u00e9" * 100
+        rename_draft_section(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            section="about", title=name,
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_titles["about"], name)
+
+    def test_section_rename_rejects_stale_revision_and_other_owner(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        other = Account.objects.create()
+        for owner, revision in ((self.owner, 1), (other, 0)):
+            with self.subTest(owner=owner.pk, revision=revision), self.assertRaises(DraftWriteConflict):
+                rename_draft_section(
+                    owner=owner, draft_id=draft.pk, expected_revision=revision,
+                    section="about", title="Our story",
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_titles, {})
+        self.assertEqual(draft.revision, 0)
+
+    def test_corrupt_section_titles_are_not_silently_discarded(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        Draft.objects.filter(pk=draft.pk).update(section_titles={"unknown": "Keep"})
+        with self.assertRaises(ValidationError):
+            rename_draft_section(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                section="about", title="Our story",
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_titles, {"unknown": "Keep"})
+        self.assertEqual(draft.revision, 0)
+        with self.assertRaises(ValidationError):
+            draft_sections(draft)
+
     def test_saving_and_switching_template_preserves_section_selection(self):
         content = {**self.content, "profile_type": "professional", "role_or_category": "Example"}
         draft = create_draft(owner=self.owner, content=content, template_slug="professional-classic")
@@ -339,6 +435,23 @@ class DraftConcurrencyTests(TransactionTestCase):
             (("Updated", []), ("Synthetic example", ["about"])),
         )
         self.assertEqual(self.draft.content["custom_text"], "Preserve this")
+
+    def test_competing_section_renames_do_not_overwrite_each_other(self):
+        results = self.run_competing_writes(
+            lambda: rename_draft_section(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                section="about", title="Our story",
+            ),
+            lambda: rename_draft_section(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                section="contact", title="Reach us",
+            ),
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertIn(self.draft.section_titles, ({"about": "Our story"}, {"contact": "Reach us"}))
+        self.assertEqual(self.draft.content, self.content)
+        self.assertEqual(self.draft.revision, 1)
 
     def test_concurrent_open_or_create_returns_one_unmodified_draft(self):
         owner = Account.objects.create()

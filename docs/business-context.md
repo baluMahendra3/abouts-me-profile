@@ -6,6 +6,8 @@ Status: Draft, based on discussions with the project owner. Details remain subje
 
 The owner prefers consolidated, suitable default recommendations instead of a separate question for every detail. Propose routine, non-conflicting defaults in batches and label them as provisional; do not present them as approved requirements or override recorded decisions. Seek the owner's input when a material business or scope decision, important ambiguity, or blocker requires it. Legal and provider-dependent matters require verification rather than assumptions.
 
+For onboarding and status updates, distinguish the existing sample site from planned platform features. Treat the first-release scope and Decisions as recorded direction, while the later-release sequence and proposed support and administrator enhancements remain provisional. Do not describe estimates, provider capabilities, legal reviews, or features as verified or complete without evidence.
+
 ## Vision and business idea
 
 abouts.me is envisioned as a self-service platform for creating profile websites without coding. People can choose a template, enter information, customize its appearance, preview the result, and publish it digitally.
@@ -329,7 +331,7 @@ These are provisional recommendations, not approved requirements. They are subje
 - Administrators may temporarily unpublish reported profiles; customers can request review.
 - Authorized administrators use role-based dashboard access with additional sign-in verification and an audit history.
 - Support operates Monday through Friday, 9 AM to 6 PM India time, with an initial response target of two business days, excluding public holidays.
-- Analytics and comments are planned for later; visitors may browse anonymously and can voluntarily identify themselves by commenting.
+- Profile-owner visitor and contact-click analytics and comments are planned for later; visitors may browse anonymously and can voluntarily identify themselves by commenting. Platform-level operational metrics are addressed separately.
 - The three planned tiers are Economy, Premium, and Ultra Premium, with initial annual profile prices of INR 999, INR 2,499, and INR 4,999. Prices are database-backed and changeable; renewal price changes require the notice rule above. Domain charges are separate.
 - Customers may pay in advance for an additional year at the price in effect when they pay; the year starts after the existing subscription term.
 - Tier changes use current-term credit only; prepaid future years remain on their original tier, subject to the higher-tier content-limit rules above.

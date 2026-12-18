@@ -16,8 +16,17 @@
 <form id="preview-form" method="post" action="{% url 'try-template' profile_template.slug %}">
   {% csrf_token %}
   {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
-  {% if form.non_field_errors %}
-  <div role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+  <input id="preview-width-value" type="hidden" name="preview_width" value="{{ selected_width }}">
+  {% if form.errors %}
+  <div id="preview-errors" class="form-errors" tabindex="-1" aria-labelledby="preview-errors-title">
+    <h2 id="preview-errors-title">Correct the following before updating the preview</h2>
+    <ul>
+      {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+      {% for field in form.visible_fields %}
+        {% for error in field.errors %}<li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ error }}</a></li>{% endfor %}
+      {% endfor %}
+    </ul>
+  </div>
   {% endif %}
   {% for field in form.visible_fields %}
     {% if field.name != "role_or_category" or profile_template.category != "General" %}
@@ -38,7 +47,7 @@
   <p><label for="target-template">Switch to another {{ profile_template.category|lower }} example</label></p>
   <select id="target-template" name="target_template">
     {% for item in compatible_templates %}
-    <option value="{{ item.slug }}" {% if item.slug == profile_template.slug %}selected{% endif %}>{{ item.name }}</option>
+    <option value="{{ item.slug }}" {% if item.slug == selected_template %}selected{% endif %}>{{ item.name }}</option>
     {% endfor %}
   </select>
   <p><button type="submit" name="action" value="switch">Switch example</button></p>
@@ -48,6 +57,14 @@
 </section>
 {% if preview %}
 <section id="preview-result" aria-label="Preview example">
+<fieldset id="preview-width-controls" class="preview-width-controls" hidden>
+  <legend>Preview width</legend>
+  <label><input type="radio" name="preview-width-choice" value="fit" {% if selected_width == "fit" %}checked{% endif %}> Fit</label>
+  <label><input type="radio" name="preview-width-choice" value="mobile" {% if selected_width == "mobile" %}checked{% endif %}> Mobile (375px)</label>
+  <label><input type="radio" name="preview-width-choice" value="desktop" {% if selected_width == "desktop" %}checked{% endif %}> Desktop (960px)</label>
+</fieldset>
+<p id="preview-width-help" hidden>Approximate width only, not a device simulation. Scroll the preview horizontally if needed.</p>
+<div id="preview-viewport" class="preview-viewport" data-preview-width="fit" role="region" aria-label="Scrollable profile preview" tabindex="0">
 <article class="example {{ profile_template.style }}" aria-label="Temporary preview">
   <header class="example-header">
     <p class="badge">{{ profile_template.category }} example</p>
@@ -59,12 +76,16 @@
   </header>
   <section><h3>Custom text</h3><p id="preview-custom-text" class="preview-text">{{ preview.custom_text|linebreaksbr }}</p></section>
 </article>
+</div>
 </section>
 {% else %}
 <p>Correct the errors above to update the preview. Your entries remain in the form.</p>
 {% endif %}
 </div>
 </div>
+{% if form.errors %}
+<script>document.getElementById("preview-errors").focus();</script>
+{% endif %}
 {% if preview %}
 <script>
   (() => {
@@ -78,6 +99,10 @@
     const controls = document.getElementById("preview-controls");
     const editButton = document.getElementById("show-edit");
     const previewButton = document.getElementById("show-preview");
+    const widthControls = document.getElementById("preview-width-controls");
+    const widthHelp = document.getElementById("preview-width-help");
+    const widthValue = document.getElementById("preview-width-value");
+    const viewport = document.getElementById("preview-viewport");
     const mobile = window.matchMedia("(max-width: 700px)");
     let active = "edit";
 
@@ -102,7 +127,15 @@
     form.addEventListener("input", updatePreview);
     editButton.addEventListener("click", () => { active = "edit"; updatePanels(); });
     previewButton.addEventListener("click", () => { active = "preview"; updatePanels(); });
+    widthControls.addEventListener("change", (event) => {
+      viewport.dataset.previewWidth = event.target.value;
+      widthValue.value = event.target.value;
+      viewport.scrollLeft = 0;
+    });
     mobile.addEventListener("change", updatePanels);
+    viewport.dataset.previewWidth = widthValue.value;
+    widthControls.hidden = false;
+    widthHelp.hidden = false;
     updatePanels();
   })();
 </script>

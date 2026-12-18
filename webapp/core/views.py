@@ -69,19 +69,29 @@ def try_template(request, slug):
     form.fields["custom_text"].help_text = "Up to 2,000 characters. Spaces count."
     for field in form.visible_fields():
         field.field.widget.attrs["style"] = "width: 100%; max-width: 42rem;"
+    selected_template = template["slug"]
+    selected_width = "fit"
     if request.method == "POST":
         valid = form.is_valid()
+        selected_width = request.POST.get("preview_width", "fit")
+        if selected_width not in ("fit", "mobile", "desktop"):
+            form.add_error(None, "Choose a valid preview width.")
+            selected_width = "fit"
+            valid = False
         action = request.POST.get("action", "preview")
-        if action == "switch" and valid:
+        if action == "switch":
             target = next(
                 (item for item in compatible_templates if item["slug"] == request.POST.get("target_template")),
                 None,
             )
-            if target is None:
-                form.add_error(None, "Choose an example in the same category.")
-                valid = False
-            else:
-                template = target
+            if target is not None:
+                selected_template = target["slug"]
+            if valid:
+                if target is None:
+                    form.add_error(None, "Choose an example in the same category.")
+                    valid = False
+                else:
+                    template = target
         elif action not in ("preview", "switch"):
             form.add_error(None, "Choose a valid preview action.")
             valid = False
@@ -94,6 +104,8 @@ def try_template(request, slug):
         {
             "profile_template": template,
             "compatible_templates": compatible_templates,
+            "selected_template": selected_template,
+            "selected_width": selected_width,
             "form": form,
             "preview": preview,
         },

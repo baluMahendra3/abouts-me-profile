@@ -5,16 +5,27 @@ released profile platform. The repository's static root page is a placeholder.
 The local Django home page links to five preliminary public template examples. Each has a
 temporary, unsaved text preview; do not enter personal or sensitive information.
 With JavaScript enabled, the example updates while typing and offers Edit and
-Preview controls on small screens. Without JavaScript, the Update preview
-button submits to the server instead. Users can switch between examples in the
-same category without losing entered text; cross-category switching is not yet
-available. Nothing in this demo is saved.
+Preview controls on small screens. Users can view the preview at approximate
+mobile or desktop widths, scrolling horizontally where necessary; this is not
+a full device simulation. Without JavaScript, the Update preview button submits
+to the server and the preview fits the available width. Users can switch
+between examples in the same category without losing entered text;
+cross-category switching is not yet available. On a validation error, the
+preview lists links to the affected
+fields and retains a compatible template choice for retry. The public pages
+also have shared navigation and a keyboard skip link. Nothing in this demo is
+saved; accessibility has not yet been comprehensively assessed.
 Customer sign-in, a saved-profile editor, payments, production deployment and
 other launch features are not implemented. An internal, unexposed draft-storage
 foundation validates initial Economy text, returns an existing draft without
 overwriting it, supports same-category template selection and prevents stale
 saves; it is not connected to the preview,
 authentication, or publication.
+A separate internal review helper identifies drafts due for review and stores
+later review-date extensions without deleting content. It assumes three calendar
+months in UTC, clamping dates at month end; this assumption requires approval
+before real customer use. No administrator interface, reminder delivery,
+authorization or audit trail is implemented.
 A custom Django user model and optional account link are internal groundwork;
 no login, signup, session or MFA flow is available.
 Internal password provisioning creates inactive identities with Django password

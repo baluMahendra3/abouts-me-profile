@@ -45,6 +45,19 @@ microservices or speculative data models are introduced here.
   link or customer-data safeguards. Callers must derive the owner from a future
   authenticated session, never a client-supplied account ID. Protect account
   deletion while a draft exists until retention rules are implemented.
+- Internal draft-review helpers identify candidates after three calendar months
+  and permit an optimistic-concurrency-checked extension to a later future
+  instant without modifying draft content. As a provisional assumption, the
+  calculation uses UTC and clamps a missing day to the end of the target month.
+  An unset extension derives the date from the existing creation timestamp, so
+  no draft data needs backfilling. Confirm these time rules with the owner before
+  customer use. Review candidates can become stale and must be rechecked before
+  an authorized action. Staff authorization, audit, review UI, seven-day email
+  and SMS reminders, delivery reliability and retention policy remain open.
+  There is no automatic deletion or customer notification.
+  The nullable review-date migration must be assessed against production data
+  before deployment; rolling it back would discard stored extensions and
+  requires a backup and appropriate approval.
 - A custom Django user model can be linked one-to-one to an Account. Existing
   accounts remain unlinked during migration; no identity is inferred from old
   data. This relationship alone is not verification or authorization.
@@ -84,8 +97,9 @@ and revalidation at publication remain to be designed and implemented. The
 draft store currently supports only the initial text fields and same-category
 template selection; it rejects unknown
 fields rather than silently discarding them. Saves must include every supported
-field, even when empty, so a partial request cannot erase omitted content. It does not yet support editing
-published profiles, retention, reminders, media, or a customer save interface.
+field, even when empty, so a partial request cannot erase omitted content. Apart
+from the internal review-date helpers above, it does not yet support editing
+published profiles, retention decisions, reminders, media, or a customer save interface.
 Python character counts are used, including leading and trailing spaces; confirm
 user-facing Unicode counting semantics before defining a UI counter.
 

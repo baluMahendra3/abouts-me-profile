@@ -8,16 +8,23 @@
     * { box-sizing: border-box; }
     body { margin: 0; background: #f5f7fb; color: #17233c; font: 1rem/1.6 system-ui, sans-serif; }
     a { color: #174eae; }
-    a:focus-visible { outline: 3px solid #b65b00; outline-offset: 3px; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #b65b00; outline-offset: 3px;
+    }
+    .skip-link { position: absolute; top: -10rem; left: 1rem; z-index: 1; background: white; padding: .5rem; }
+    .skip-link:focus { top: .5rem; }
     .site-header, main { max-width: 70rem; margin: auto; padding: 1rem 1.5rem; }
     .site-header { border-bottom: 1px solid #d5dce9; }
     .site-header a { font-weight: 700; }
+    .site-nav { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin: .5rem 0 0; padding: 0; list-style: none; }
     main { padding-bottom: 3rem; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; padding: 0; list-style: none; }
     .card, .example { background: white; border: 1px solid #cbd4e4; border-radius: .75rem; padding: 1.5rem; }
     .card h2 { margin: .25rem 0; }
     .badge { color: #415473; font-size: .9rem; font-weight: 600; }
     .notice { border-left: .3rem solid #285aac; padding: .5rem 1rem; background: #e9f1ff; }
+    .form-errors { border: .2rem solid #9a1d1d; padding: .5rem 1rem; margin: 1rem 0; background: white; }
+    .form-errors h2 { margin: .25rem 0; font-size: 1.2rem; }
     .example { margin-top: 1.5rem; }
     .example-header { padding: 1rem; border-left: .35rem solid #285aac; }
     .example.modern .example-header { background: #143859; color: white; border: 0; border-radius: .5rem; }
@@ -30,6 +37,11 @@
     .preview-controls button { padding: .6rem 1rem; border: 1px solid #174eae; background: white; color: #174eae; cursor: pointer; }
     .preview-controls button[aria-pressed="true"] { background: #174eae; color: white; }
     .preview-controls button:focus-visible { outline: 3px solid #b65b00; outline-offset: 3px; }
+    .preview-width-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: 0 0 .5rem; }
+    .preview-viewport { max-width: 100%; overflow-x: auto; }
+    .preview-viewport:focus-visible { outline: 3px solid #b65b00; outline-offset: 3px; }
+    .preview-viewport[data-preview-width="mobile"] .example { width: 375px; }
+    .preview-viewport[data-preview-width="desktop"] .example { width: 960px; }
     .preview-text { white-space: pre-wrap; overflow-wrap: anywhere; }
     @media (min-width: 701px) {
       .preview-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
@@ -38,7 +50,16 @@
   </style>
 </head>
 <body>
-  <header class="site-header"><a href="{% url 'index' %}">abouts.me</a></header>
-  <main>{% block content %}{% endblock %}</main>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <a href="{% url 'index' %}">abouts.me</a>
+    <nav aria-label="Main navigation">
+      <ul class="site-nav">
+        <li><a href="{% url 'template-catalog' %}">Example templates</a></li>
+        <li><a href="{% url 'address-format' %}">Address format</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main id="main-content" tabindex="-1">{% block content %}{% endblock %}</main>
 </body>
 </html>

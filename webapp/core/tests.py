@@ -47,6 +47,25 @@ class FoundationTests(SimpleTestCase):
         response = self.client.get(reverse("index"))
         self.assertContains(response, reverse("template-catalog"))
 
+    def test_shared_navigation_and_skip_link_are_available_on_public_pages(self):
+        for url in (
+            reverse("index"),
+            reverse("template-catalog"),
+            reverse("try-template", args=["general-simple"]),
+            reverse("address-format"),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(
+                    response,
+                    '<a class="skip-link" href="#main-content">Skip to main content</a>',
+                    html=True,
+                )
+                self.assertContains(response, '<nav aria-label="Main navigation">')
+                self.assertContains(response, '<main id="main-content" tabindex="-1">')
+                self.assertContains(response, reverse("template-catalog"))
+                self.assertContains(response, reverse("address-format"))
+
     def test_unrecognized_template_is_not_found(self):
         response = self.client.get(reverse("template-preview", args=["unknown"]))
         self.assertEqual(response.status_code, 404)

@@ -24,3 +24,4 @@ class Draft(models.Model):
     revision = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    review_due_at = models.DateTimeField(null=True, blank=True)

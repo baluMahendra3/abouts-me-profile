@@ -8,6 +8,8 @@ direction for starting development, following the alternatives in the
 Technical-team review, provider selection, costs, operating model and release
 approval remain open. Django's 5.2 LTS series is the initial dependency;
 supported versions and security updates must be maintained.
+On 18 December 2026 the owner chose Django-managed accounts with authenticator
+MFA. Email/SMS providers, Google integration and specialist review remain open.
 
 The application lives separately in `webapp`; the root static page is a
 placeholder. It begins as a single Django project with one
@@ -40,6 +42,13 @@ microservices or speculative data models are introduced here.
   link or customer-data safeguards. Callers must derive the owner from a future
   authenticated session, never a client-supplied account ID. Protect account
   deletion while a draft exists until retention rules are implemented.
+- A custom Django user model can be linked one-to-one to an Account. Existing
+  accounts remain unlinked during migration; no identity is inferred from old
+  data. This relationship alone is not verification or authorization.
+- No login, signup, session or MFA flow is exposed. Before enabling customer
+  access, design and verify contact ownership, independent authenticator
+  challenges, recovery, lockout, and server-side binding to the linked account.
+  Do not expose default login or admin routes as a substitute for these gates.
 - Authentication, customer-data safeguards, production settings, operational
   health checks, observability and deployment need further design and verification.
 

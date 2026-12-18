@@ -14,6 +14,8 @@ other launch features are not implemented. An internal, unexposed draft-storage
 foundation validates initial Economy text, supports same-category template
 selection and prevents stale saves; it is not connected to the preview,
 authentication, or publication.
+A custom Django user model and optional account link are internal groundwork;
+no login, signup, session or MFA flow is available.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
 
@@ -35,7 +37,7 @@ Open `http://127.0.0.1:8000/` and follow "Browse example templates".
 Environment variables set in PowerShell last only
 for that shell. Generate a new development key for another shell; never commit
 keys or credentials. SQLite is the local default, and its database file is
-ignored by Git. A draft-storage migration exists but is not applied
+ignored by Git. Application migrations exist but are not applied
 automatically. Use synthetic data only until privacy and operational safeguards
 are implemented; no existing database is migrated by these setup steps.
 

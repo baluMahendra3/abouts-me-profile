@@ -18,7 +18,7 @@ Snapshot: 18 December 2026. Source of business rules and full details: [business
 | P-02 | Done | Progress Agent and tracker baseline were published in commits `aa45528` and `aef63fb`; later updates continue as work progresses. |
 | P-03 | In progress | Paginated GitHub REST lookup on 18 December 2026 returned no issues. Board discovery and authenticated write access remain unverified; reconcile the local tracker before creating shared work. |
 | P-04 | In progress | [Feasibility assessment](architecture-feasibility.md#8-budget-feasibility-framework) drafted 18 December 2026 by Architect Agent; actual team capacity, supplier quotes, total cost and launch feasibility remain unverified. Next: obtain inputs and calculate scenarios. |
-| P-05 | In progress | [Initial architecture](architecture-feasibility.md) drafted by Architect Agent. On 18 December 2026 the owner selected Django and PostgreSQL for starting development; see [foundation decision](foundation-architecture.md). Technical-team review, provider verification and release approval remain open. |
+| P-05 | In progress | [Initial architecture](architecture-feasibility.md) drafted by Architect Agent. On 18 December 2026 the owner selected Django and PostgreSQL for development and Django-managed accounts with authenticator MFA; see [foundation decision](foundation-architecture.md). Technical-team review, provider verification and release approval remain open. |
 | P-06 | Backlog | Verify Razorpay merchant eligibility, INR and international coverage, payment methods, recurring authorization, and safe monitoring. |
 | P-07 | Backlog | Owner arranges qualified legal/privacy review: data collection, younger users, exports, marketing, transfers, retention, refunds, tax, invoices, and renewal disclosures. |
 | P-08 | Backlog | Refine first-release acceptance scenarios, published-profile target, estimates, team ownership, and release milestones; verify accessibility gap for optional image descriptions. |
@@ -34,7 +34,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 
 | ID | Status | Pending work / source |
 | --- | --- | --- |
-| R1-01 | Backlog | Account creation, multiple separately subscribed profiles, and signup details with purpose and privacy notice. [Self-service](business-context.md#self-service-profile-creation) |
+| R1-01 | In progress | Internal Django user-to-account mapping added; signup, privacy notice and customer profile management remain open. [Self-service](business-context.md#self-service-profile-creation) |
 | R1-02 | Backlog | Email/password, mobile OTP and Google sign-in; authenticator factor, verified email and mobile before publication. [Account security](business-context.md#account-security-and-privacy) |
 | R1-03 | Backlog | Verified identity linking, independent factor for each sign-in method, recovery and support-assisted authenticator reset. |
 | R1-04 | Backlog | Verified contact changes, failed-sign-in lockout, and security alerts. |
@@ -155,7 +155,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | A-03 | Backlog | P-05, A-01 | Document current static-site boundaries and proposed system context, users and external dependencies. |
 | A-04 | In progress | A-03 | [Alternatives and trade-offs](architecture-feasibility.md#3-decision-record-application-and-deployment) documented; owner selected Django and PostgreSQL on 18 December 2026. Technical-team review and operating model remain open. |
 | A-05 | In progress | A-04 | [Initial boundaries](foundation-architecture.md) and broader proposed components are documented; refine responsibilities and interfaces for each slice with technical review. |
-| A-06 | In progress | A-05 | Initial account identifier and draft model documented; authentication, profiles, published versions, subscriptions and lifecycle design remain open. |
+| A-06 | In progress | A-05 | Initial account, optional Django user link and draft model documented; authentication, profiles, published versions, subscriptions and lifecycle design remain open. |
 | A-07 | Backlog | A-05, P-06 | Design payment-attempt and renewal states, provider events/status checks, reconciliation, concurrency and duplicate prevention. |
 | A-08 | Backlog | A-05, R1-29, R1-33 | Design tickets, content moderation, roles, authorization and administrator audit boundaries. |
 | A-09 | In progress | A-03, R1-08 to R1-19 | Initial public catalog and example-preview navigation implemented; mobile/desktop editing, publication and error-recovery designs remain open. |
@@ -171,7 +171,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | ID | Status | Parent / prerequisite | Small task and completion evidence |
 | --- | --- | --- | --- |
 | D-01 | In progress | A-04, A-05 | Assistant created the separate [application foundation](../webapp/README.md) on 18 December 2026; the former doctor sample was subsequently removed. Technical review and PostgreSQL connectivity verification remain open. |
-| D-02 | In progress | A-14 | [GitHub Actions workflow](../.github/workflows/django-tests.yml) passed for commit `37e0d24` on 18 December 2026: [run 50311079599](https://github.com/baluMahendra3/abouts-me-profile/actions/runs/50311079599). The local suite passed 25 tests; dependency locking remains open. |
+| D-02 | In progress | A-14 | [GitHub Actions workflow](../.github/workflows/django-tests.yml) passed for commit `37e0d24`: [run 50311079599](https://github.com/baluMahendra3/abouts-me-profile/actions/runs/50311079599). On 18 December 2026, 42 tests passed locally on SQLite with the uncommitted identity changes; CI for those changes and dependency locking remain open. |
 | D-03 | In progress | A-10, A-14 | Local settings require an environment-provided secret. Production secrets and environment separation remain undesigned and unverified. |
 | D-04 | In progress | A-06 | Internal draft model and initial migration added on 18 December 2026; production migration, PostgreSQL verification and customer-data safeguards remain open. |
 | D-05 | Backlog | A-05, A-09 | Establish shared accessible UI navigation, form validation, loading and error patterns. |
@@ -181,7 +181,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 
 | ID | Status | Parent / prerequisite | Small task and completion evidence |
 | --- | --- | --- | --- |
-| D-07 | Backlog | R1-01, A-06 | Implement account registration and privacy notice for required signup fields. |
+| D-07 | In progress | R1-01, A-06 | Internal [Django user model](../webapp/identity/models.py) and optional account mapping added on 18 December 2026; [tests](../webapp/core/test_account_identity.py) and a synthetic SQLite upgrade check passed. No registration or privacy notice is exposed. Verification, MFA, PostgreSQL and specialist review remain open; no independent agent review performed. |
 | D-08 | Backlog | R1-02, D-07 | Implement email/password sign-in and verified email. |
 | D-09 | Backlog | R1-02, D-07 | Implement mobile OTP sign-in and verified mobile. |
 | D-10 | Backlog | R1-02, D-07 | Implement Google sign-in using verified identity checks. |

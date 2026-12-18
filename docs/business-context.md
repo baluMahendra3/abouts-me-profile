@@ -343,6 +343,7 @@ These are provisional recommendations, not approved requirements. They are subje
 - The intended market is worldwide, with INR pricing plus applicable taxes and Razorpay as the planned gateway, subject to provider and legal verification.
 - Customers can organize profile sections within tier limits; category-specific required fields are configurable by authorized administrators.
 - Customer sign-in requires an additional verification factor, and signup details are private unless the customer chooses to publish them.
+- On 18 December 2026 the owner chose Django-managed accounts with authenticator MFA; email/SMS and Google integrations, provider capabilities and legal review remain to be verified.
 - Customers control publication of their draft edits and may voluntarily unpublish while their subscription continues.
 - The platform owns domains purchased through it, and customers may request transfer subject to provider rules and outstanding charges.
 - Administrators may temporarily unpublish reported profiles; customers can request review.

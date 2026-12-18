@@ -4,7 +4,16 @@
 <p><a href="{% url 'template-preview' profile_template.slug %}">Back to the example</a></p>
 <h1>Try {{ profile_template.name }}</h1>
 <p class="notice">This is a temporary preview, not a profile. Nothing is saved or published. Do not enter personal or sensitive information. An account will be required to create a profile.</p>
-<form method="post">
+<div id="preview-workspace">
+  {% if preview %}
+  <div class="preview-controls" id="preview-controls" aria-label="Preview mode" hidden>
+    <button id="show-edit" type="button" aria-controls="preview-edit" aria-pressed="true">Edit</button>
+    <button id="show-preview" type="button" aria-controls="preview-result" aria-pressed="false">Preview</button>
+  </div>
+  {% endif %}
+  <div class="preview-layout">
+  <section id="preview-edit" aria-label="Edit example">
+<form id="preview-form" method="post">
   {% csrf_token %}
   {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
   {% for field in form.visible_fields %}
@@ -23,17 +32,66 @@
   {% endfor %}
   <p><button type="submit">Update preview</button></p>
 </form>
+</section>
 {% if preview %}
+<section id="preview-result" aria-label="Preview example">
 <article class="example {{ profile_template.style }}" aria-label="Temporary preview">
   <header class="example-header">
     <p class="badge">{{ profile_template.category }} example</p>
-    <h2>{{ preview.title|default:"Your title" }}</h2>
-    {% if preview.role_or_category %}<p>{{ preview.role_or_category }}</p>{% endif %}
-    <p>{{ preview.description|linebreaksbr }}</p>
+    <h2 id="preview-title" class="preview-text">{{ preview.title|default:"Your title" }}</h2>
+    {% if profile_template.category != "General" %}
+    <p id="preview-role" class="preview-text" {% if not preview.role_or_category %}hidden{% endif %}>{{ preview.role_or_category }}</p>
+    {% endif %}
+    <p id="preview-description" class="preview-text">{{ preview.description|linebreaksbr }}</p>
   </header>
-  <section><h3>Custom text</h3><p>{{ preview.custom_text|linebreaksbr }}</p></section>
+  <section><h3>Custom text</h3><p id="preview-custom-text" class="preview-text">{{ preview.custom_text|linebreaksbr }}</p></section>
 </article>
+</section>
 {% else %}
 <p>Correct the errors above to update the preview. Your entries remain in the form.</p>
+{% endif %}
+</div>
+</div>
+{% if preview %}
+<script>
+  (() => {
+    const form = document.getElementById("preview-form");
+    const title = document.getElementById("preview-title");
+    const role = document.getElementById("preview-role");
+    const description = document.getElementById("preview-description");
+    const customText = document.getElementById("preview-custom-text");
+    const editPanel = document.getElementById("preview-edit");
+    const previewPanel = document.getElementById("preview-result");
+    const controls = document.getElementById("preview-controls");
+    const editButton = document.getElementById("show-edit");
+    const previewButton = document.getElementById("show-preview");
+    const mobile = window.matchMedia("(max-width: 700px)");
+    let active = "edit";
+
+    function updatePreview() {
+      title.textContent = form.elements.title.value || "Your title";
+      if (role) {
+        role.textContent = form.elements.role_or_category.value;
+        role.hidden = !form.elements.role_or_category.value;
+      }
+      description.textContent = form.elements.description.value;
+      customText.textContent = form.elements.custom_text.value;
+    }
+
+    function updatePanels() {
+      controls.hidden = !mobile.matches;
+      editPanel.hidden = mobile.matches && active !== "edit";
+      previewPanel.hidden = mobile.matches && active !== "preview";
+      editButton.setAttribute("aria-pressed", String(active === "edit"));
+      previewButton.setAttribute("aria-pressed", String(active === "preview"));
+    }
+
+    form.addEventListener("input", updatePreview);
+    editButton.addEventListener("click", () => { active = "edit"; updatePanels(); });
+    previewButton.addEventListener("click", () => { active = "preview"; updatePanels(); });
+    mobile.addEventListener("change", updatePanels);
+    updatePanels();
+  })();
+</script>
 {% endif %}
 {% endblock %}

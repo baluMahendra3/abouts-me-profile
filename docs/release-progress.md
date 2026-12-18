@@ -48,7 +48,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 | R1-08 | In progress | Public browsing of preliminary examples added 18 December 2026; profile creation, category-required fields and administrator configuration remain open. [Self-service](business-context.md#self-service-profile-creation) |
 | R1-09 | In progress | Five preliminary examples added; full usable Economy templates, editable sections, presets and text limits remain open. [Templates](business-context.md#initial-economy-templates) |
 | R1-10 | In progress | Initial Economy text-limit validation added 18 December 2026; user-facing guidance, images, section controls and tier limits remain open. |
-| R1-11 | In progress | A temporary text preview was added 18 December 2026; saved editor, mobile Edit/Preview tabs, live updates and accessibility review remain open. |
+| R1-11 | In progress | A temporary text preview with live updates and mobile Edit/Preview controls was added 18 December 2026; the saved editor and accessibility review remain open. |
 | R1-12 | Backlog | Autosave/manual save, saving/saved/error states, retry preserving edits, and editing/publication validation. |
 | R1-13 | Backlog | One unpublished draft per account, including edits to published profiles; three-month review, reminders, extension and last-published preservation. |
 | R1-14 | Backlog | Template switching and compatible-content preservation; prevent changes when limits are exceeded. |
@@ -189,7 +189,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-13 | Backlog | R1-05 to R1-07, P-07 | Implement applicable privacy, deletion request, guardian and abuse safeguards after required policy decisions. |
 | D-14 | In progress | R1-08, R1-09 | Assistant implemented public browsing of five preliminary synthetic examples on 18 December 2026. Focused Django checks and tests cover public listing, examples and missing routes; local browser rendering was inspected. Template selection and usable profile rendering remain open; see [setup](../webapp/README.md). No independent agent review performed. |
 | D-15 | In progress | R1-09, R1-10 | Economy text validation is used by a temporary preview; saved profiles, administrator-configurable fields, sections, presets and media remain open. No independent agent review performed. |
-| D-16 | In progress | R1-11, R1-12 | Temporary unsaved preview added 18 December 2026. A saved editor, live mobile/desktop preview, autosave, manual save and failure recovery remain open. No independent agent review performed. |
+| D-16 | In progress | R1-11, R1-12 | Temporary unsaved live preview and mobile Edit/Preview controls added 18 December 2026. A saved editor, autosave, manual save and failure recovery remain open. No independent agent review performed. |
 | D-17 | Backlog | R1-13, R1-14 | Implement draft limit, retention review/reminders and template switching with compatible-content preservation. |
 | D-18 | In progress | R1-15 to R1-17 | Address syntax and initial reserved-name validation implemented and tested locally on 18 December 2026. Availability, atomic reservation, publication and unpublishing remain open. No independent agent review performed. |
 | D-19 | Backlog | R1-18 | Implement contact form submission, privacy disclosure, notifications, owner-only inbox and reply flow. |

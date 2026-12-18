@@ -4,6 +4,9 @@ This separate Django application is an initial development foundation, not a
 released profile platform. The existing static sample site remains unchanged.
 The home page links to five preliminary public template examples. Each has a
 temporary, unsaved text preview; do not enter personal or sensitive information.
+With JavaScript enabled, the example updates while typing and offers Edit and
+Preview controls on small screens. Without JavaScript, the Update preview
+button submits to the server instead.
 Accounts, saved profile creation, payments, production deployment and other
 launch features are not implemented. Economy text validation is used for the
 preview but is not yet a storage or publication gate.

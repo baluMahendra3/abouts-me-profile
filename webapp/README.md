@@ -71,7 +71,8 @@ For a separately provisioned PostgreSQL database, set `ABOUTS_DB_ENGINE` to
 `postgresql` and provide `ABOUTS_DB_NAME`, `ABOUTS_DB_USER`,
 `ABOUTS_DB_PASSWORD`, and `ABOUTS_DB_HOST` through environment variables.
 `ABOUTS_DB_PORT` defaults to `5432`. The app fails explicitly if required
-settings are missing. No PostgreSQL server or connection has been verified.
+settings are missing. A separately provisioned PostgreSQL server has not been
+verified.
 
 This setup is for local development only. Production secrets, allowed hosts,
 HTTPS, database provisioning, backups, deployment and operational controls
@@ -81,8 +82,10 @@ Django's development debug mode and must not be used in production.
 ## Automated checks
 
 The GitHub Actions workflow runs Django checks and tests on pushes to `main`
-and pull requests targeting `main`, and can be started manually. It uses a
-Windows runner, Python 3.12, an isolated SQLite configuration, and a
-non-production test key; it does not deploy or connect to PostgreSQL.
-Runner usage may be subject to repository billing limits. Dependencies are not
-yet locked, and a successful run does not establish production readiness.
+and pull requests targeting `main`, and can be started manually. It configures
+Windows/SQLite and Linux/PostgreSQL 16 jobs with Python 3.12 and synthetic
+test credentials. The PostgreSQL job uses an isolated service container; it
+does not deploy or connect to an external database. Check the latest workflow
+run for actual results. Runner usage may be subject to repository billing
+limits. Dependencies are not yet locked, and a successful run does not
+establish production readiness.

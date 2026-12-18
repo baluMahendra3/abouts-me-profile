@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import F
 from django.utils import timezone
 
-from core.catalog import find_template
+from core.catalog import ECONOMY_SECTIONS, MAX_ECONOMY_SECTIONS, find_template
 from core.models import Account, Draft
 from core.profile_content import EconomyProfileContentForm
 
@@ -17,6 +17,7 @@ class DraftWriteConflict(Exception):
 CONTENT_FIELDS = frozenset(
     {"profile_type", "title", "role_or_category", "description", "custom_text"}
 )
+ECONOMY_SECTION_SLUGS = frozenset(slug for slug, _ in ECONOMY_SECTIONS)
 
 
 def _validated_content(
@@ -57,7 +58,8 @@ def _draft_at_revision(*, owner: Account, draft_id: UUID, expected_revision: int
 
 
 def _write_draft(
-    *, owner: Account, draft_id: UUID, expected_revision: int, **changes: dict[str, str] | str
+    *, owner: Account, draft_id: UUID, expected_revision: int,
+    **changes: dict[str, str] | str | list[str],
 ) -> int:
     updated = Draft.objects.filter(
         pk=draft_id, owner_id=owner.pk, revision=expected_revision
@@ -116,4 +118,24 @@ def switch_draft_template(
     _validate_template(template_slug, cleaned["profile_type"])
     return _write_draft(
         owner=owner, draft_id=draft_id, expected_revision=expected_revision, template_slug=template_slug
+    )
+
+
+def select_draft_sections(
+    *, owner: Account, draft_id: UUID, expected_revision: int, sections: list[str]
+) -> int:
+    if not isinstance(sections, list):
+        raise ValidationError("Sections must be a list of section names.")
+    if len(sections) > MAX_ECONOMY_SECTIONS:
+        raise ValidationError(f"Choose no more than {MAX_ECONOMY_SECTIONS} sections.")
+    if any(not isinstance(slug, str) for slug in sections):
+        raise ValidationError("Sections must be a list of section names.")
+    if len(set(sections)) != len(sections) or any(
+        slug not in ECONOMY_SECTION_SLUGS for slug in sections
+    ):
+        raise ValidationError("Choose distinct, supported sections.")
+    _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+        section_order=sections,
     )

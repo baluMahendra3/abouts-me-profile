@@ -5,18 +5,15 @@
 <h1>{{ profile_template.name }}</h1>
 <p class="notice">Example only: this is not a published profile. Creating a profile is not available yet.</p>
 <p><a href="{% url 'try-template' profile_template.slug %}">Try an unsaved preview</a></p>
-<fieldset id="section-chooser" class="section-chooser" hidden>
+<fieldset id="section-chooser" class="section-chooser" hidden data-max-sections="{{ max_sections }}">
   <legend>Choose sections for this example</legend>
-  <p>Choose up to five sections. Your selection is not saved.</p>
+  <p>Choose up to {{ max_sections }} sections. Your selection is not saved.</p>
   <div class="section-choices">
-    <label><input type="checkbox" data-section="about" checked> About</label>
-    <label><input type="checkbox" data-section="services" checked> Services</label>
-    <label><input type="checkbox" data-section="achievements" checked> Achievements</label>
-    <label><input type="checkbox" data-section="gallery" checked> Gallery</label>
-    <label><input type="checkbox" data-section="contact" checked> Contact</label>
-    <label><input type="checkbox" data-section="custom"> Custom text</label>
+    {% for slug, label in sections %}
+    <label><input type="checkbox" data-section="{{ slug }}"{% if slug != "custom" %} checked{% endif %}> {{ label }}</label>
+    {% endfor %}
   </div>
-  <p id="section-status" role="status">5 of 5 sections selected.</p>
+  <p id="section-status" role="status">{{ max_sections }} of {{ max_sections }} sections selected.</p>
 </fieldset>
 <article class="example {{ profile_template.style }}" aria-label="Example profile">
   <header class="example-header">
@@ -27,33 +24,28 @@
   </header>
   <nav id="example-section-nav" aria-label="Example profile sections">
     <ul>
-      <li data-section-link="about"><a href="#about">About</a></li>
-      <li data-section-link="services"><a href="#services">Services</a></li>
-      <li data-section-link="achievements"><a href="#achievements">Achievements</a></li>
-      <li data-section-link="gallery"><a href="#gallery">Gallery</a></li>
-      <li data-section-link="contact"><a href="#contact">Contact</a></li>
-      <li data-section-link="custom" hidden><a href="#custom">Custom text</a></li>
+      {% for slug, label in sections %}
+      <li data-section-link="{{ slug }}"{% if slug == "custom" %} hidden{% endif %}><a href="#{{ slug }}">{{ label }}</a></li>
+      {% endfor %}
     </ul>
   </nav>
-  <section id="about"><h3>About</h3><p>Your information can appear here.</p></section>
-  <section id="services"><h3>Services</h3><p>Your information can appear here.</p></section>
-  <section id="achievements"><h3>Achievements</h3><p>Your information can appear here.</p></section>
-  <section id="gallery"><h3>Gallery</h3><p>Your information can appear here.</p></section>
-  <section id="contact"><h3>Contact</h3><p>Your information can appear here.</p></section>
-  <section id="custom" hidden><h3>Custom text</h3><p>Your information can appear here.</p></section>
+  {% for slug, label in sections %}
+  <section id="{{ slug }}"{% if slug == "custom" %} hidden{% endif %}><h3>{{ label }}</h3><p>Your information can appear here.</p></section>
+  {% endfor %}
 </article>
 <script>
   (() => {
     const chooser = document.getElementById("section-chooser");
     const choices = Array.from(chooser.querySelectorAll("input[data-section]"));
+    const maxSections = Number(chooser.dataset.maxSections);
     const status = document.getElementById("section-status");
     const nav = document.getElementById("example-section-nav");
 
     chooser.addEventListener("change", (event) => {
       const selected = choices.filter((choice) => choice.checked);
-      if (selected.length > 5) {
+      if (selected.length > maxSections) {
         event.target.checked = false;
-        status.textContent = "Choose up to five sections. Remove one before choosing another.";
+        status.textContent = `Choose up to ${maxSections} sections. Remove one before choosing another.`;
         return;
       }
       for (const choice of choices) {
@@ -61,7 +53,7 @@
         nav.querySelector(`[data-section-link="${choice.dataset.section}"]`).hidden = !choice.checked;
       }
       nav.hidden = selected.length === 0;
-      status.textContent = `${selected.length} of 5 sections selected.`;
+      status.textContent = `${selected.length} of ${maxSections} sections selected.`;
     });
     chooser.hidden = false;
   })();

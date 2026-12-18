@@ -21,6 +21,7 @@ class Draft(models.Model):
     owner = models.OneToOneField(Account, on_delete=models.PROTECT, related_name="draft")
     content = models.JSONField()
     template_slug = models.CharField(max_length=100, null=True, blank=True)
+    section_order = models.JSONField(default=list)
     revision = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

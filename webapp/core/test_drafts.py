@@ -6,7 +6,13 @@ from django.db.models import F
 from django.test import TestCase
 
 from core import drafts as draft_service
-from core.drafts import DraftWriteConflict, create_draft, save_draft, switch_draft_template
+from core.drafts import (
+    DraftWriteConflict,
+    create_draft,
+    save_draft,
+    select_draft_sections,
+    switch_draft_template,
+)
 from core.models import Account, Draft
 
 
@@ -125,6 +131,106 @@ class DraftStorageTests(TestCase):
         with self.assertRaises(ValidationError):
             create_draft(owner=self.owner, content=self.content, template_slug="professional-classic")
         self.assertFalse(Draft.objects.filter(owner=self.owner).exists())
+
+    def test_select_and_reorder_sections_preserves_all_draft_content(self):
+        content = {**self.content, "custom_text": "Keep this custom text"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="general-simple")
+        self.assertEqual(draft.section_order, [])
+
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            sections=["about", "services", "achievements", "gallery", "custom"],
+        )
+        self.assertEqual(revision, 1)
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            sections=["contact", "about"],
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_order, ["contact", "about"])
+        self.assertEqual(draft.content, content)
+        self.assertEqual(draft.template_slug, "general-simple")
+        self.assertEqual(revision, 2)
+
+        select_draft_sections(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision, sections=[]
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_order, [])
+        self.assertEqual(draft.content["custom_text"], "Keep this custom text")
+
+    def test_invalid_section_selections_do_not_change_the_draft(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        invalid = (
+            ["about", "services", "achievements", "gallery", "contact", "custom"],
+            ["about", "about"],
+            ["unknown"],
+            ["about", 1],
+            "about",
+        )
+        for sections in invalid:
+            with self.subTest(sections=sections), self.assertRaises(ValidationError):
+                select_draft_sections(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0, sections=sections
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_order, [])
+        self.assertEqual(draft.revision, 0)
+        self.assertEqual(draft.content, self.content)
+
+    def test_saving_and_switching_template_preserves_section_selection(self):
+        content = {**self.content, "profile_type": "professional", "role_or_category": "Example"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="professional-classic")
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            sections=["gallery", "about", "custom"],
+        )
+        revision = save_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            content={**content, "title": "Updated"},
+        )
+        switch_draft_template(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            template_slug="professional-modern",
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_order, ["gallery", "about", "custom"])
+        self.assertEqual(draft.content["title"], "Updated")
+        self.assertEqual(draft.template_slug, "professional-modern")
+
+    def test_section_selection_rejects_stale_revision_and_other_owner(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        other = Account.objects.create()
+        for owner, revision in ((self.owner, 1), (other, 0)):
+            with self.subTest(owner=owner.pk, revision=revision), self.assertRaises(DraftWriteConflict):
+                select_draft_sections(
+                    owner=owner, draft_id=draft.pk, expected_revision=revision, sections=["about"]
+                )
+        with self.assertRaises(ValueError):
+            select_draft_sections(
+                owner=self.owner, draft_id=draft.pk, expected_revision=-1, sections=["about"]
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_order, [])
+        self.assertEqual(draft.content, self.content)
+
+    def test_section_selection_detects_a_change_between_read_and_write(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        read_draft = draft_service._draft_at_revision
+
+        def change_after_read(**kwargs):
+            existing = read_draft(**kwargs)
+            Draft.objects.filter(pk=existing.pk).update(revision=F("revision") + 1)
+            return existing
+
+        with patch("core.drafts._draft_at_revision", side_effect=change_after_read):
+            with self.assertRaises(DraftWriteConflict):
+                select_draft_sections(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0, sections=["about"]
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_order, [])
+        self.assertEqual(draft.content, self.content)
 
     def test_switch_detects_a_change_between_read_and_write(self):
         draft = create_draft(owner=self.owner, content=self.content)

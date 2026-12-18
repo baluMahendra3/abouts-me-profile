@@ -1,3 +1,14 @@
+ECONOMY_SECTIONS = (
+    ("about", "About"),
+    ("services", "Services"),
+    ("achievements", "Achievements"),
+    ("gallery", "Gallery"),
+    ("contact", "Contact"),
+    ("custom", "Custom text"),
+)
+MAX_ECONOMY_SECTIONS = 5
+
+
 TEMPLATES = (
     {
         "slug": "professional-classic",

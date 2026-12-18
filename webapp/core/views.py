@@ -5,7 +5,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from core.address import ProfileAddressForm
-from core.catalog import TEMPLATES, find_template
+from core.catalog import ECONOMY_SECTIONS, MAX_ECONOMY_SECTIONS, TEMPLATES, find_template
 from core.profile_content import EconomyProfileContentForm
 
 
@@ -26,7 +26,15 @@ def get_example_template(slug):
 
 def template_preview(request, slug):
     template = get_example_template(slug)
-    return render(request, "core/preview.html", {"profile_template": template})
+    return render(
+        request,
+        "core/preview.html",
+        {
+            "profile_template": template,
+            "sections": ECONOMY_SECTIONS,
+            "max_sections": MAX_ECONOMY_SECTIONS,
+        },
+    )
 
 
 @never_cache

@@ -1,3 +1,5 @@
+from enum import Enum, auto
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
@@ -13,8 +15,15 @@ from identity.signin_lockout import (
 )
 
 
-def check_password_and_authenticator(*, account: Account, password: str, code: str) -> bool:
-    """Internal check only; it does not resolve identities, issue sessions or authorize publication."""
+class _PasswordCheck(Enum):
+    ACCEPTED = auto()
+    REJECTED = auto()
+    DUMMY_REQUIRED = auto()
+
+
+def _evaluate_password_and_authenticator(
+    *, account: Account, password: str, code: str
+) -> _PasswordCheck:
     with transaction.atomic():
         locked = (
             Account.objects.select_for_update()
@@ -26,31 +35,68 @@ def check_password_and_authenticator(*, account: Account, password: str, code: s
         try:
             assert_signin_allowed(account=locked)
         except SignInLocked:
-            return False
+            return _PasswordCheck.DUMMY_REQUIRED
 
         user = User.objects.select_for_update().get(pk=locked.user_id)
         if not user.is_active:
             record_signin_failure(account=locked)
-            return False
-        password_valid = (
-            isinstance(password, str)
-            and len(password) <= 1024
-            and user.check_password(password)
-        )
-        if not password_valid:
+            return _PasswordCheck.DUMMY_REQUIRED
+        if not isinstance(password, str) or len(password) > 1024:
             record_signin_failure(account=locked)
-            return False
+            return _PasswordCheck.DUMMY_REQUIRED
+        if not user.check_password(password):
+            record_signin_failure(account=locked)
+            return _PasswordCheck.REJECTED
         try:
             verify_authenticator(account=locked, code=code)
         except AuthenticatorError:
             record_signin_failure(account=locked)
-            return False
-        return True
+            return _PasswordCheck.REJECTED
+        return _PasswordCheck.ACCEPTED
 
 
 def _consume_dummy_password_work(password: str) -> None:
     candidate = password if isinstance(password, str) and len(password) <= 1024 else "invalid"
     User().set_password(candidate)
+
+
+def _finish_password_check(result: _PasswordCheck, password: str) -> bool:
+    if result is _PasswordCheck.DUMMY_REQUIRED:
+        _consume_dummy_password_work(password)
+    return result is _PasswordCheck.ACCEPTED
+
+
+def check_password_and_authenticator(*, account: Account, password: str, code: str) -> bool:
+    """Internal check only; it does not resolve identities, issue sessions or authorize publication."""
+    result = _evaluate_password_and_authenticator(account=account, password=password, code=code)
+    return _finish_password_check(result, password)
+
+
+def _evaluate_verified_email(*, key: str, password: str, code: str) -> _PasswordCheck:
+    with transaction.atomic():
+        account_id = (
+            VerifiedEmail.objects.filter(address_key=key)
+            .values_list("account_id", flat=True)
+            .first()
+        )
+        if account_id is None:
+            return _PasswordCheck.DUMMY_REQUIRED
+        account = (
+            Account.objects.select_for_update()
+            .filter(pk=account_id, user__isnull=False)
+            .first()
+        )
+        if account is None:
+            return _PasswordCheck.DUMMY_REQUIRED
+        verified = (
+            VerifiedEmail.objects.select_for_update()
+            .filter(account=account, address_key=key)
+            .only("pk")
+            .first()
+        )
+        if verified is None:
+            return _PasswordCheck.DUMMY_REQUIRED
+        return _evaluate_password_and_authenticator(account=account, password=password, code=code)
 
 
 def check_verified_email_password_and_authenticator(
@@ -60,32 +106,6 @@ def check_verified_email_password_and_authenticator(
     try:
         _, key = normalize_email(address)
     except ValidationError:
-        _consume_dummy_password_work(password)
-        return False
-    with transaction.atomic():
-        account_id = (
-            VerifiedEmail.objects.filter(address_key=key)
-            .values_list("account_id", flat=True)
-            .first()
-        )
-        if account_id is None:
-            _consume_dummy_password_work(password)
-            return False
-        account = (
-            Account.objects.select_for_update()
-            .filter(pk=account_id, user__isnull=False)
-            .first()
-        )
-        if account is None:
-            _consume_dummy_password_work(password)
-            return False
-        verified = (
-            VerifiedEmail.objects.select_for_update()
-            .filter(account=account, address_key=key)
-            .only("pk")
-            .first()
-        )
-        if verified is None:
-            _consume_dummy_password_work(password)
-            return False
-        return check_password_and_authenticator(account=account, password=password, code=code)
+        return _finish_password_check(_PasswordCheck.DUMMY_REQUIRED, password)
+    result = _evaluate_verified_email(key=key, password=password, code=code)
+    return _finish_password_check(result, password)

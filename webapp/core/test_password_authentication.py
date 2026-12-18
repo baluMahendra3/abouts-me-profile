@@ -66,7 +66,9 @@ class PasswordAuthenticationTests(TestCase):
     def test_inactive_identity_is_never_accepted_or_activated(self):
         self.user.is_active = False
         self.user.save(update_fields=["is_active"])
-        self.assertFalse(self.check(TEST_PASSWORD, self.totp.at(self.at)))
+        with patch("identity.password_authentication._consume_dummy_password_work") as dummy:
+            self.assertFalse(self.check(TEST_PASSWORD, self.totp.at(self.at)))
+        dummy.assert_called_once_with(TEST_PASSWORD)
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
         self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 1)
@@ -87,8 +89,36 @@ class PasswordAuthenticationTests(TestCase):
     def test_invalid_password_inputs_count_as_failures(self):
         for password in (None, "x" * 1025):
             with self.subTest(password=password):
-                self.assertFalse(self.check(password, self.totp.at(self.at)))
+                with patch("identity.password_authentication._consume_dummy_password_work") as dummy:
+                    self.assertFalse(self.check(password, self.totp.at(self.at)))
+                dummy.assert_called_once_with(password)
         self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 2)
+
+    def test_locked_identity_performs_dummy_password_work(self):
+        SignInLockout.objects.create(
+            account=self.account, started_at=self.at, locked_until=self.at + timedelta(minutes=30)
+        )
+        with patch("identity.password_authentication._consume_dummy_password_work") as dummy:
+            self.assertFalse(self.check(TEST_PASSWORD, self.totp.at(self.at)))
+        dummy.assert_called_once_with(TEST_PASSWORD)
+        self.assertFalse(SignInFailure.objects.filter(account=self.account).exists())
+
+    def test_wrong_password_does_not_repeat_password_hashing(self):
+        with patch("identity.password_authentication._consume_dummy_password_work") as dummy:
+            self.assertFalse(self.check("Wrong!Passphrase", self.totp.at(self.at)))
+        dummy.assert_not_called()
+        self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 1)
+
+    def test_dummy_hash_error_is_explicit_after_failure_record(self):
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+        with patch(
+            "identity.password_authentication._consume_dummy_password_work",
+            side_effect=RuntimeError("synthetic"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.check(TEST_PASSWORD, self.totp.at(self.at))
+        self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 1)
 
     def test_missing_encryption_key_fails_explicitly_without_recording_a_failure(self):
         with override_settings(ABOUTS_MFA_ENCRYPTION_KEY=None):

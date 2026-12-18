@@ -124,11 +124,14 @@ microservices or speculative data models are introduced here.
   verified contact. An
   internal password-plus-authenticator check can resolve a verified email,
   lock and recheck its ownership, then check both factors and record failures.
-  Unknown or invalid emails perform dummy password work, but this alone does
-  not establish timing or enumeration resistance. The check does not issue a
-  session or authorize publication. A future public flow must verify
-  anti-enumeration behavior, add global/IP throttling, enforce independent
-  factors for every method, manage sessions and deliver the required alerts.
+  Unknown or invalid emails and locked or inactive identities perform dummy
+  password work, as do malformed password inputs. For standalone calls this
+  work occurs after the service's own transactions; a caller's enclosing
+  transaction may still hold locks. This alone does not establish timing or
+  enumeration resistance. The check does not issue a session or authorize
+  publication. A future public flow must verify anti-enumeration behavior, add
+  global/IP throttling, enforce independent factors for every method, manage
+  sessions and deliver the required alerts.
   Future contact changes must use a consistent account-then-contact lock order.
   Failure and lockout records currently have no automatic cleanup or tamper-proof
   audit controls. Retention, privacy, notifications, integration and independent

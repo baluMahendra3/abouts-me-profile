@@ -156,3 +156,51 @@ class VerifiedEmailPasswordConcurrencyTests(TransactionTestCase):
                 results = [future.result(timeout=30) for future in futures]
         self.assertCountEqual(results, [True, False])
         self.assertEqual(SignInFailure.objects.filter(account=self.account).count(), 1)
+
+
+class DummyPasswordWorkTransactionTests(TransactionTestCase):
+    def test_inactive_verified_identity_hashes_after_its_transaction(self):
+        user = get_user_model().objects.create_user(
+            username="inactive", password=TEST_PASSWORD, is_active=False
+        )
+        account = Account.objects.create(user=user)
+        VerifiedEmail.objects.create(
+            account=account, address="person@example.com", address_key="person@example.com",
+            verified_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        )
+        atomic_states = []
+        with patch(
+            "identity.password_authentication._consume_dummy_password_work",
+            side_effect=lambda password: atomic_states.append(connection.in_atomic_block),
+        ):
+            result = check_verified_email_password_and_authenticator(
+                address="person@example.com", password=TEST_PASSWORD, code="123456"
+            )
+        self.assertFalse(result)
+        self.assertEqual(atomic_states, [False])
+        self.assertEqual(SignInFailure.objects.filter(account=account).count(), 1)
+
+    def test_locked_verified_identity_hashes_after_its_transaction(self):
+        user = get_user_model().objects.create_user(
+            username="locked", password=TEST_PASSWORD, is_active=True
+        )
+        account = Account.objects.create(user=user)
+        now = datetime.now(timezone.utc)
+        VerifiedEmail.objects.create(
+            account=account, address="person@example.com", address_key="person@example.com",
+            verified_at=now,
+        )
+        SignInLockout.objects.create(
+            account=account, started_at=now, locked_until=now + timedelta(minutes=30)
+        )
+        atomic_states = []
+        with patch(
+            "identity.password_authentication._consume_dummy_password_work",
+            side_effect=lambda password: atomic_states.append(connection.in_atomic_block),
+        ):
+            result = check_verified_email_password_and_authenticator(
+                address="person@example.com", password=TEST_PASSWORD, code="123456"
+            )
+        self.assertFalse(result)
+        self.assertEqual(atomic_states, [False])
+        self.assertFalse(SignInFailure.objects.filter(account=account).exists())

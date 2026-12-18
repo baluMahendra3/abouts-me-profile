@@ -87,5 +87,6 @@ Windows/SQLite and Linux/PostgreSQL 16 jobs with Python 3.12 and synthetic
 test credentials. The PostgreSQL job uses an isolated service container; it
 does not deploy or connect to an external database. Check the latest workflow
 run for actual results. Runner usage may be subject to repository billing
-limits. Dependencies are not yet locked, and a successful run does not
-establish production readiness.
+limits. Python 3.12 dependencies are version-pinned but not hash-verified;
+review security updates and retest both CI environments before changing them.
+A successful run does not establish production readiness.

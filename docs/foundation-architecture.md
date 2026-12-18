@@ -20,8 +20,9 @@ microservices or speculative data models are introduced here.
 ## Configuration and boundaries
 
 - SQLite supports local setup; PostgreSQL is configurable through explicit
-  environment variables. Production data location, hosting and backup providers
-  are not selected, and PostgreSQL connectivity has not been verified.
+  environment variables. An isolated PostgreSQL 16 CI job has passed, but a
+  separately provisioned or production server has not been verified. Production
+  data location, hosting and backup providers are not selected.
 - A secret key must be supplied in the environment. The development server and
   debug mode are not production deployment mechanisms.
 - The initial page explicitly states that profile creation is unavailable. It
@@ -114,6 +115,6 @@ The foundation's focused tests cover its initial response, unknown routes, and
 database configuration including missing and unsupported values. See
 [developer setup](../webapp/README.md) for commands and limitations.
 Next, review the account and profile models, define a testable first user
-journey, verify PostgreSQL with an isolated server, and establish CI and
+journey, verify production PostgreSQL and upgrade procedures, and establish
 environment safeguards before implementing sensitive workflows. Provider,
 legal, privacy, accessibility, budget and launch gates remain open.

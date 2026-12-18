@@ -1,9 +1,18 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import (
+    IntegrityError,
+    close_old_connections,
+    connection,
+    connections,
+    transaction,
+)
 from django.db.models import F
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 
 from core import drafts as draft_service
 from core.drafts import (
@@ -250,3 +259,75 @@ class DraftStorageTests(TestCase):
         self.assertEqual(draft.revision, 1)
         self.assertIsNone(draft.template_slug)
         self.assertEqual(draft.content, self.content)
+
+
+@skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
+class DraftConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        self.owner = Account.objects.create()
+        self.content = {
+            "profile_type": "general",
+            "title": "Synthetic example",
+            "role_or_category": "",
+            "description": "Original description",
+            "custom_text": "Preserve this",
+        }
+        self.draft = create_draft(owner=self.owner, content=self.content)
+
+    def run_competing_writes(self, first, second):
+        barrier = Barrier(2)
+        read_draft = draft_service._draft_at_revision
+
+        def synchronized_read(**kwargs):
+            draft = read_draft(**kwargs)
+            barrier.wait(timeout=10)
+            return draft
+
+        def run(action):
+            close_old_connections()
+            try:
+                try:
+                    return "success", action()
+                except DraftWriteConflict:
+                    return "conflict", None
+            finally:
+                connections["default"].close()
+
+        with patch("core.drafts._draft_at_revision", side_effect=synchronized_read):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(run, action) for action in (first, second)]
+                return [future.result(timeout=30) for future in futures]
+
+    def test_competing_section_changes_do_not_overwrite_each_other(self):
+        results = self.run_competing_writes(
+            lambda: select_draft_sections(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0, sections=["about"]
+            ),
+            lambda: select_draft_sections(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0, sections=["contact"]
+            ),
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertIn(self.draft.section_order, (["about"], ["contact"]))
+        self.assertEqual(self.draft.revision, 1)
+        self.assertEqual(self.draft.content, self.content)
+
+    def test_content_save_and_section_change_do_not_lose_each_other(self):
+        updated = {**self.content, "title": "Updated"}
+        results = self.run_competing_writes(
+            lambda: save_draft(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0, content=updated
+            ),
+            lambda: select_draft_sections(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0, sections=["about"]
+            ),
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.revision, 1)
+        self.assertIn(
+            (self.draft.content["title"], self.draft.section_order),
+            (("Updated", []), ("Synthetic example", ["about"])),
+        )
+        self.assertEqual(self.draft.content["custom_text"], "Preserve this")

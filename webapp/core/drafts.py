@@ -67,13 +67,33 @@ def _write_draft(
     return expected_revision + 1
 
 
-def create_draft(
-    *, owner: Account, content: Mapping[str, str], template_slug: str | None = None
-) -> Draft:
+def _prepare_new_draft(
+    content: Mapping[str, str], template_slug: str | None
+) -> dict[str, str]:
     cleaned = _validated_content(content)
     if template_slug is not None:
         _validate_template(template_slug, cleaned["profile_type"])
+    return cleaned
+
+
+def create_draft(
+    *, owner: Account, content: Mapping[str, str], template_slug: str | None = None
+) -> Draft:
+    cleaned = _prepare_new_draft(content, template_slug)
     return Draft.objects.create(owner=owner, content=cleaned, template_slug=template_slug)
+
+
+def open_or_create_draft(
+    *, owner: Account, content: Mapping[str, str], template_slug: str | None = None
+) -> tuple[Draft, bool]:
+    # Callable defaults are validated only if a new draft is needed.
+    return Draft.objects.get_or_create(
+        owner=owner,
+        defaults={
+            "content": lambda: _prepare_new_draft(content, template_slug),
+            "template_slug": template_slug,
+        },
+    )
 
 
 def save_draft(

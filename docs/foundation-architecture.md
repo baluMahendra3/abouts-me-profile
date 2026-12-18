@@ -37,6 +37,9 @@ microservices or speculative data models are introduced here.
   uniqueness constraint for one draft per account and revision-checked writes
   to reject stale saves. Template selection is optional for existing drafts;
   switching within a profile type retains content and increments the revision.
+  The internal open-or-create operation returns whether it created a draft; an
+  existing draft is returned unchanged. A future interface must explain the
+  one-draft limit and offer to open it, not claim new input was saved.
   Cross-category switching is blocked until compatible field mapping is defined.
   They have no public routes, login, published-profile
   link or customer-data safeguards. Callers must derive the owner from a future
@@ -45,6 +48,22 @@ microservices or speculative data models are introduced here.
 - A custom Django user model can be linked one-to-one to an Account. Existing
   accounts remain unlinked during migration; no identity is inferred from old
   data. This relationship alone is not verification or authorization.
+- Internal password provisioning creates an inactive Django user, hashes the
+  password and links it to an unlinked Account in one transaction. It applies
+  Django's minimum-eight-character, common-password, numeric-only and available
+  user-attribute similarity checks, with a 1,024-character maximum. Similarity
+  to signup details cannot yet be assessed because those details are not
+  collected. This is not a signup, verification, MFA or sign-in flow.
+- Internal email verification issues a single-use token valid for five minutes;
+  resend replaces the previous token. Only a token digest is stored. The service
+  validates international email syntax without DNS and uses a case-folded,
+  normalized unique key for verified addresses. It does not activate users,
+  automatically link accounts, send email, or expose an endpoint. Its callers
+  must be trusted and must not log secrets or customer addresses.
+- The initial verification operation requires a linked account and does not
+  change an already verified email. Contact changes, recovery, delivery
+  reliability, rate limiting, retention, privacy review and SMTPUTF8 provider
+  support remain open. No automatic cleanup of verification records occurs.
 - No login, signup, session or MFA flow is exposed. Before enabling customer
   access, design and verify contact ownership, independent authenticator
   challenges, recovery, lockout, and server-side binding to the linked account.

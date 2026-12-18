@@ -11,11 +11,18 @@ same category without losing entered text; cross-category switching is not yet
 available. Nothing in this demo is saved.
 Customer sign-in, a saved-profile editor, payments, production deployment and
 other launch features are not implemented. An internal, unexposed draft-storage
-foundation validates initial Economy text, supports same-category template
-selection and prevents stale saves; it is not connected to the preview,
+foundation validates initial Economy text, returns an existing draft without
+overwriting it, supports same-category template selection and prevents stale
+saves; it is not connected to the preview,
 authentication, or publication.
 A custom Django user model and optional account link are internal groundwork;
 no login, signup, session or MFA flow is available.
+Internal password provisioning creates inactive identities with Django password
+validation and hashing; it does not verify contact ownership or enable access.
+Internal email-verification operations support five-minute single-use tokens
+and international addresses. They do not send email or expose login, and must
+not be used with real customer data until provider and privacy safeguards are
+implemented. Use Python 3.12 for the documented setup.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
 

@@ -338,12 +338,14 @@ These are provisional recommendations, not approved requirements. They are subje
 - Customers create profiles themselves without coding, using templates and a live preview.
 - Customers can create and preview profiles before paying to publish, and an account can own multiple separately subscribed profiles.
 - The first release is Economy-only, in English, with five general-purpose and category-specific templates; domain features, other tiers, and advance-paid years come later.
+- On 18 December 2026 the owner defined the interim 50% target as 20 of the 40 Release 1 requirement groups fully implemented and verified. Groups count equally for this measure; it is not a percentage of effort, time, or launch readiness. Rebaseline with the owner if the group scope changes.
 - The target launch date is 31 January 2027, subject to joint business and technical approval and resolution of critical launch blockers.
 - The internal team will build and operate the platform, with a flexible INR 10,000 monthly all-inclusive budget target. The owner will arrange the required legal and privacy specialist review.
 - The intended market is worldwide, with INR pricing plus applicable taxes and Razorpay as the planned gateway, subject to provider and legal verification.
 - Customers can organize profile sections within tier limits; category-specific required fields are configurable by authorized administrators.
 - Customer sign-in requires an additional verification factor, and signup details are private unless the customer chooses to publish them.
 - On 18 December 2026 the owner chose Django-managed accounts with authenticator MFA; email/SMS and Google integrations, provider capabilities and legal review remain to be verified.
+- The owner chose single-use email-verification links valid for five minutes, invalidating the previous link on resend. Email matching is case-insensitive and supports international addresses; provider delivery capabilities remain to be verified.
 - Customers control publication of their draft edits and may voluntarily unpublish while their subscription continues.
 - The platform owns domains purchased through it, and customers may request transfer subject to provider rules and outstanding charges.
 - Administrators may temporarily unpublish reported profiles; customers can request review.

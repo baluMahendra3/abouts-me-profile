@@ -9,6 +9,8 @@ Snapshot: 18 December 2026. Source of business rules and full details: [business
 - Scope checked: business context, tracked repository file list and recent local commits. A paginated GitHub REST issue lookup on 18 December 2026 returned no issues; project boards and pull requests were not verified. The former doctor sample was removed at the owner's request.
 - Each update should identify the item ID, date, status, evidence or test result, blocker if any, and next action. Link relevant code, tests, design, or issue; use **not verified** when evidence is unavailable. The owner and technical team, not this tracker, approve release.
 - The owner prefers all five agents on each request. Record actual participation by Business, Architect, Developer, Tester and Progress agents, including unavailable or unperformed reviews; their invocation depends on runtime and applicable constraints. A reviewer's role perspective is not an independent agent review.
+- The owner's interim 50% target is 20 of the current 40 R1-01 to R1-40 requirement groups fully implemented and verified. Groups are equally weighted, so this is not 50% of effort, time or launch readiness. Rebaseline with the owner if the grouping changes; do not infer completion from partial work.
+- Status count on 18 December 2026: 0 groups marked Done, 10 In progress and 30 Backlog. This is a tracker snapshot, not an independent requirement audit.
 
 ## Current preparation
 
@@ -35,7 +37,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 | ID | Status | Pending work / source |
 | --- | --- | --- |
 | R1-01 | In progress | Internal Django user-to-account mapping added; signup, privacy notice and customer profile management remain open. [Self-service](business-context.md#self-service-profile-creation) |
-| R1-02 | Backlog | Email/password, mobile OTP and Google sign-in; authenticator factor, verified email and mobile before publication. [Account security](business-context.md#account-security-and-privacy) |
+| R1-02 | In progress | Internal inactive password provisioning added; sign-in, verified email and mobile, OTP, Google and authenticator factor remain open. [Account security](business-context.md#account-security-and-privacy) |
 | R1-03 | Backlog | Verified identity linking, independent factor for each sign-in method, recovery and support-assisted authenticator reset. |
 | R1-04 | Backlog | Verified contact changes, failed-sign-in lockout, and security alerts. |
 | R1-05 | Backlog | Signup-data privacy, account/profile deletion requests and retention obligations; specialist review of export and marketing preferences. |
@@ -51,7 +53,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 | R1-10 | In progress | Initial Economy text-limit validation added 18 December 2026; user-facing guidance, images, section controls and tier limits remain open. |
 | R1-11 | In progress | A temporary text preview with live updates and mobile Edit/Preview controls was added 18 December 2026; the saved editor and accessibility review remain open. |
 | R1-12 | In progress | Internal revision-checked draft writes added 18 December 2026; customer save UI, autosave, retries and publication validation remain open. |
-| R1-13 | In progress | Database enforces one internal draft per account; published-profile edits, review, reminders and retention remain open. |
+| R1-13 | In progress | The database enforces one internal draft per account, and an internal operation returns an existing draft without overwriting it. Customer messaging, published-profile edits, review, reminders and retention remain open. |
 | R1-14 | In progress | Same-category switching is implemented for the temporary preview and internal drafts; saved-profile UI and cross-category switching remain open. |
 | R1-15 | Backlog | Free draft/preview; paid or eligible zero-cost publication; published edits require preview and republish. |
 | R1-16 | In progress | Public format and initial reserved-name checker added 18 December 2026; it does not check availability or reserve names. Atomic reservation, change warning and expired-address retention remain open. |
@@ -171,7 +173,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | ID | Status | Parent / prerequisite | Small task and completion evidence |
 | --- | --- | --- | --- |
 | D-01 | In progress | A-04, A-05 | Assistant created the separate [application foundation](../webapp/README.md) on 18 December 2026; the former doctor sample was subsequently removed. Technical review and PostgreSQL connectivity verification remain open. |
-| D-02 | In progress | A-14 | [GitHub Actions workflow](../.github/workflows/django-tests.yml) passed for commit `37e0d24`: [run 50311079599](https://github.com/baluMahendra3/abouts-me-profile/actions/runs/50311079599). On 18 December 2026, 42 tests passed locally on SQLite with the uncommitted identity changes; CI for those changes and dependency locking remain open. |
+| D-02 | In progress | A-14 | [GitHub Actions workflow](../.github/workflows/django-tests.yml) passed for commit `37e0d24`: [run 50311079599](https://github.com/baluMahendra3/abouts-me-profile/actions/runs/50311079599). On 18 December 2026, 51 tests passed locally on SQLite with the uncommitted password and draft-recovery changes; CI for those changes and dependency locking remain open. |
 | D-03 | In progress | A-10, A-14 | Local settings require an environment-provided secret. Production secrets and environment separation remain undesigned and unverified. |
 | D-04 | In progress | A-06 | Internal draft model and initial migration added on 18 December 2026; production migration, PostgreSQL verification and customer-data safeguards remain open. |
 | D-05 | Backlog | A-05, A-09 | Establish shared accessible UI navigation, form validation, loading and error patterns. |
@@ -182,7 +184,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | ID | Status | Parent / prerequisite | Small task and completion evidence |
 | --- | --- | --- | --- |
 | D-07 | In progress | R1-01, A-06 | Internal [Django user model](../webapp/identity/models.py) and optional account mapping added on 18 December 2026; [tests](../webapp/core/test_account_identity.py) and a synthetic SQLite upgrade check passed. No registration or privacy notice is exposed. Verification, MFA, PostgreSQL and specialist review remain open; no independent agent review performed. |
-| D-08 | Backlog | R1-02, D-07 | Implement email/password sign-in and verified email. |
+| D-08 | In progress | R1-02, D-07 | Internal inactive [password provisioning](../webapp/identity/credentials.py) and [email-verification service](../webapp/identity/email_verification.py) have focused local tests. Email delivery, sign-in, MFA, PostgreSQL concurrency, production safeguards and independent review remain open. |
 | D-09 | Backlog | R1-02, D-07 | Implement mobile OTP sign-in and verified mobile. |
 | D-10 | Backlog | R1-02, D-07 | Implement Google sign-in using verified identity checks. |
 | D-11 | Backlog | R1-02, R1-03 | Implement authenticator enrollment and independent second-factor checks. |
@@ -191,7 +193,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-14 | In progress | R1-08, R1-09 | Assistant implemented public browsing of five preliminary synthetic examples on 18 December 2026. Focused Django checks and tests cover public listing, examples and missing routes; local browser rendering was inspected. Template selection and usable profile rendering remain open; see [setup](../webapp/README.md). No independent agent review performed. |
 | D-15 | In progress | R1-09, R1-10 | Economy text validation is used by a temporary preview; saved profiles, administrator-configurable fields, sections, presets and media remain open. No independent agent review performed. |
 | D-16 | In progress | R1-11, R1-12 | Temporary unsaved live preview and mobile Edit/Preview controls added 18 December 2026. A saved editor, autosave, manual save and failure recovery remain open. No independent agent review performed. |
-| D-17 | In progress | R1-13, R1-14 | On 18 December 2026, [draft storage](../webapp/core/drafts.py) gained same-category template selection with revision checks and content preservation; existing unselected drafts remain supported. Customer access, cross-category switching, retention and reminders remain open. PostgreSQL and independent agent review remain unverified. |
+| D-17 | In progress | R1-13, R1-14 | [Draft storage](../webapp/core/drafts.py) supports same-category template selection and, as of 18 December 2026, an explicit open-or-create result without overwriting an existing draft; [focused tests](../webapp/core/test_draft_open.py) passed locally on SQLite. Customer access, limit messaging, cross-category switching, retention and reminders remain open. PostgreSQL and independent agent review remain unverified. |
 | D-18 | In progress | R1-15 to R1-17 | Address syntax and initial reserved-name validation implemented and tested locally on 18 December 2026. Availability, atomic reservation, publication and unpublishing remain open. No independent agent review performed. |
 | D-19 | Backlog | R1-18 | Implement contact form submission, privacy disclosure, notifications, owner-only inbox and reply flow. |
 | D-20 | Backlog | R1-18 | Implement contact-request retention, spam controls and failed-save recovery. |
@@ -239,9 +241,9 @@ Execute only in an authorized isolated environment with synthetic data and provi
 | --- | --- | --- | --- |
 | T-01 | Backlog | P-08, A-13 | Prepare requirement-to-scenario matrix covering normal, boundary, denied and failure paths; flag missing acceptance criteria. |
 | T-02 | Backlog | D-02, T-01 | Prepare isolated test environments, accounts and synthetic data; record external dependencies and simulation limits. |
-| T-03 | Backlog | D-07 to D-13 | Run automated and manual authentication, factor, identity-linking, recovery, authorization and privacy checks. |
+| T-03 | In progress | D-07 to D-13 | Local SQLite tests cover inactive password provisioning, account linkage, email token expiry, resend, replay, normalization and rollback. PostgreSQL concurrency tests are present but were not run; sign-in, factor, recovery, request authorization, privacy and independent testing remain open. |
 | T-04 | In progress | D-14 to D-17 | Assistant tested five example links and temporary text previews, including input limits and mobile browser rendering. Saved templates, section/media limits, switching, preservation and independent accessibility review remain unverified. |
-| T-05 | Backlog | D-16, D-17 | Test autosave/manual save, interrupted or failed save, draft limit, review and reminders without data loss. |
+| T-05 | In progress | D-16, D-17 | Local SQLite tests cover draft-limit recovery and stale-write preservation. Customer save/retry UI, review, reminders and PostgreSQL concurrency remain unverified. |
 | T-06 | In progress | D-18, D-21 | Assistant tested address-format boundaries and reserved examples locally; actual availability/conflicts, publication, draft edits, unpublishing, metadata and search requests remain unverified. |
 | T-07 | Backlog | D-19, D-20 | Test contact submission, owner-only access, notifications, replies, retention, spam and save failure. |
 | T-08 | Backlog | D-22, D-23 | Test pricing, taxes, price-lock boundaries, coupon eligibility and free activation/renewal authorization. |

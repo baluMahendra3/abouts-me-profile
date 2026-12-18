@@ -28,6 +28,7 @@ from core.drafts import (
     save_draft,
     select_draft_sections,
     switch_draft_template,
+    validate_draft_content_for_publication,
 )
 from core.models import Account, Draft
 
@@ -92,6 +93,112 @@ class DraftStorageTests(TestCase):
     def test_incomplete_content_can_start_a_draft(self):
         draft = create_draft(owner=self.owner, content={"profile_type": "general"})
         self.assertEqual(draft.content["title"], "")
+
+    def test_complete_content_validation_accepts_each_profile_type_without_writing(self):
+        examples = (
+            ("general", "general-simple", ""),
+            ("professional", "professional-classic", "Consultant"),
+            ("business", "business-classic", "Retail"),
+        )
+        for profile_type, template, role in examples:
+            with self.subTest(profile_type=profile_type):
+                owner = Account.objects.create()
+                content = {
+                    **self.content,
+                    "profile_type": profile_type,
+                    "role_or_category": role,
+                }
+                draft = create_draft(owner=owner, content=content, template_slug=template)
+                updated_at = draft.updated_at
+                self.assertIsNone(
+                    validate_draft_content_for_publication(
+                        owner=owner, draft_id=draft.pk, expected_revision=0
+                    )
+                )
+                draft.refresh_from_db()
+                self.assertIsNone(owner.user_id)
+                self.assertEqual(draft.content, content)
+                self.assertEqual(draft.revision, 0)
+                self.assertEqual(draft.updated_at, updated_at)
+
+    def test_complete_content_validation_rejects_missing_required_fields(self):
+        examples = (
+            ("general", "general-simple", {"title", "description"}),
+            ("professional", "professional-classic", {"title", "role_or_category", "description"}),
+            ("business", "business-classic", {"title", "role_or_category", "description"}),
+        )
+        for profile_type, template, required in examples:
+            with self.subTest(profile_type=profile_type):
+                owner = Account.objects.create()
+                draft = create_draft(
+                    owner=owner,
+                    content={"profile_type": profile_type, "title": "   "},
+                    template_slug=template,
+                )
+                with self.assertRaises(ValidationError) as error:
+                    validate_draft_content_for_publication(
+                        owner=owner, draft_id=draft.pk, expected_revision=0
+                    )
+                self.assertEqual(set(error.exception.error_dict), required)
+                draft.refresh_from_db()
+                self.assertEqual(draft.revision, 0)
+                self.assertEqual(draft.content["title"], "   ")
+
+    def test_complete_content_validation_rejects_missing_or_mismatched_template(self):
+        content = {**self.content, "description": "Complete description"}
+        draft = create_draft(owner=self.owner, content=content)
+        with self.assertRaises(ValidationError):
+            validate_draft_content_for_publication(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0
+            )
+        Draft.objects.filter(pk=draft.pk).update(template_slug="business-classic")
+        with self.assertRaises(ValidationError):
+            validate_draft_content_for_publication(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.content, content)
+        self.assertEqual(draft.revision, 0)
+
+    def test_complete_content_validation_rechecks_sections_and_stale_or_other_owner(self):
+        draft = create_draft(
+            owner=self.owner, content=self.content, template_slug="general-simple"
+        )
+        other = Account.objects.create()
+        for owner, revision in ((self.owner, 1), (other, 0)):
+            with self.subTest(owner=owner.pk, revision=revision), self.assertRaises(DraftWriteConflict):
+                validate_draft_content_for_publication(
+                    owner=owner, draft_id=draft.pk, expected_revision=revision
+                )
+        Draft.objects.filter(pk=draft.pk).update(section_order=["unknown"])
+        with self.assertRaises(ValidationError):
+            validate_draft_content_for_publication(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.content, self.content)
+        self.assertEqual(draft.revision, 0)
+
+    def test_complete_content_validation_rechecks_persisted_text_limits(self):
+        content = {**self.content, "profile_type": "professional", "role_or_category": "Example"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="professional-classic")
+        for field, limit in (
+            ("title", 100),
+            ("role_or_category", 100),
+            ("description", 500),
+            ("custom_text", 2000),
+        ):
+            with self.subTest(field=field):
+                invalid = {**content, field: "x" * (limit + 1)}
+                Draft.objects.filter(pk=draft.pk).update(content=invalid)
+                with self.assertRaises(ValidationError) as error:
+                    validate_draft_content_for_publication(
+                        owner=self.owner, draft_id=draft.pk, expected_revision=0
+                    )
+                self.assertIn(field, error.exception.error_dict)
+                draft.refresh_from_db()
+                self.assertEqual(draft.content, invalid)
+                self.assertEqual(draft.revision, 0)
 
     def test_select_and_switch_template_preserves_content(self):
         content = {**self.content, "profile_type": "professional", "role_or_category": "Example role"}

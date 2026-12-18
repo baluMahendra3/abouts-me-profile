@@ -27,6 +27,9 @@ their custom names without deleting existing draft text or hidden names.
 Section names use a provisional 100-character limit. Existing drafts start
 with no selected sections or custom names; section editing is not connected to
 a customer interface.
+An internal content-only check revalidates required fields, template and
+sections against a draft revision. It does not publish, authorize access or
+check contact verification, MFA or payment.
 This foundation is not connected to the preview,
 authentication, or publication.
 A separate internal review helper identifies drafts due for review and stores

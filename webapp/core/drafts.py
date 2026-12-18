@@ -26,7 +26,8 @@ ECONOMY_SECTION_SLUGS = frozenset(slug for slug, _ in ECONOMY_SECTIONS)
 
 
 def _validated_content(
-    content: Mapping[str, str], *, require_all_fields: bool = False
+    content: Mapping[str, str], *, require_all_fields: bool = False,
+    require_complete: bool = False,
 ) -> dict[str, str]:
     if not isinstance(content, Mapping) or any(
         not isinstance(key, str) or not isinstance(value, str)
@@ -37,7 +38,7 @@ def _validated_content(
         raise ValidationError("Draft content contains unsupported fields.")
     if require_all_fields and set(content) != CONTENT_FIELDS:
         raise ValidationError("A save must include every draft content field.")
-    form = EconomyProfileContentForm(content)
+    form = EconomyProfileContentForm(content, require_complete=require_complete)
     if not form.is_valid():
         raise ValidationError(form.errors)
     return dict(form.cleaned_data)
@@ -54,7 +55,7 @@ def _validate_template(template_slug: str, profile_type: str) -> None:
 def _draft_at_revision(*, owner: Account, draft_id: UUID, expected_revision: int) -> Draft:
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValueError("Expected revision must be a non-negative integer.")
-    draft = Draft.objects.only("content", "template_slug", "section_titles").filter(
+    draft = Draft.objects.only("content", "template_slug", "section_order", "section_titles").filter(
         pk=draft_id, owner_id=owner.pk, revision=expected_revision
     ).first()
     if draft is None:
@@ -187,3 +188,15 @@ def rename_draft_section(
         owner=owner, draft_id=draft_id, expected_revision=expected_revision,
         section_titles=titles,
     )
+
+
+def validate_draft_content_for_publication(
+    *, owner: Account, draft_id: UUID, expected_revision: int
+) -> None:
+    """Validate content only; publication needs separate authorization and an atomic revision check."""
+    draft = _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    content = _validated_content(draft.content, require_complete=True)
+    if draft.template_slug is None:
+        raise ValidationError({"template_slug": "Choose a template."})
+    _validate_template(draft.template_slug, content["profile_type"])
+    draft_sections(draft)

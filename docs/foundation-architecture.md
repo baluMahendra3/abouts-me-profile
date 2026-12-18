@@ -51,6 +51,12 @@ microservices or speculative data models are introduced here.
   and publication rules remain open. Rolling back the section-order or
   section-title migrations would discard saved choices or names and requires
   a backup and appropriate approval.
+- An internal content-only validation checks a draft revision's required
+  category fields, text limits, template compatibility and section state. It
+  does not authorize or publish a profile or establish contact verification,
+  MFA, payment or subscription eligibility. Any future publication operation
+  must independently enforce those gates and atomically recheck the draft
+  revision so validation cannot be applied to stale content.
   Cross-category switching is blocked until compatible field mapping is defined.
   They have no public routes, login, published-profile
   link or customer-data safeguards. Callers must derive the owner from a future

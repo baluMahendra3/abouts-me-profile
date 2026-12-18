@@ -36,3 +36,24 @@ class AuthenticatorDevice(models.Model):
     confirmed_at = models.DateTimeField(null=True, blank=True)
     last_used_counter = models.BigIntegerField(null=True, blank=True)
     last_code_digest = models.CharField(max_length=64, null=True, blank=True)
+
+
+class SignInFailure(models.Model):
+    account = models.ForeignKey(
+        "core.Account", on_delete=models.PROTECT, related_name="signin_failures"
+    )
+    occurred_at = models.DateTimeField()
+
+    class Meta:
+        indexes = [models.Index(fields=["account", "occurred_at"])]
+
+
+class SignInLockout(models.Model):
+    account = models.ForeignKey(
+        "core.Account", on_delete=models.PROTECT, related_name="signin_lockouts"
+    )
+    started_at = models.DateTimeField()
+    locked_until = models.DateTimeField()
+
+    class Meta:
+        indexes = [models.Index(fields=["account", "locked_until"])]

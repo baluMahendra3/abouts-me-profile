@@ -52,6 +52,10 @@ use it with real customer data. The key must be a securely managed Fernet key,
 separate from the Django secret, and must never be committed or logged. Losing
 or changing it makes existing secrets unreadable; rotation and recovery
 procedures remain undesigned.
+An internal lockout service records failures and models the five-attempt,
+30-minute restriction. It is not connected to sign-in and sends no alerts.
+Records have no automatic retention cleanup; do not use it with real customer
+data before privacy, notification and authentication integration are designed.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
 

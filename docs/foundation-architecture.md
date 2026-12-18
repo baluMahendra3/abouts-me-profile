@@ -107,6 +107,16 @@ microservices or speculative data models are introduced here.
   data before those controls, secure key operations and independent security
   review. Rolling back its migration would discard enrolled authenticator
   records and requires a backup and appropriate approval.
+- Internal sign-in lockout operations record linked-account failures and create
+  a 30-minute restriction after five failures in a 15-minute window, including
+  the boundary. Attempts during a restriction do not extend it; clock rollback
+  fails closed. The check is not an authentication gate: a future sign-in flow
+  must synchronize the entire credential/factor attempt and lockout update in
+  one transaction, avoid account enumeration and deliver the required alerts.
+  Failure and lockout records currently have no automatic cleanup or tamper-proof
+  audit controls. Retention, privacy, notifications, integration and independent
+  security review remain open; do not use real customer data. Rolling back the
+  migration would discard records and requires backup and appropriate approval.
 - No login, signup, session or MFA flow is exposed. Before enabling customer
   access, design and verify contact ownership, independent authenticator
   challenges, recovery, lockout, and server-side binding to the linked account.

@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "core",
 ]
 AUTH_USER_MODEL = "identity.User"
+ABOUTS_MFA_ENCRYPTION_KEY = os.environ.get("ABOUTS_MFA_ENCRYPTION_KEY")
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

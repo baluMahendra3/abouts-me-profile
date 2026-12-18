@@ -94,6 +94,19 @@ microservices or speculative data models are introduced here.
   change an already verified email. Contact changes, recovery, delivery
   reliability, rate limiting, retention, privacy review and SMTPUTF8 provider
   support remain open. No automatic cleanup of verification records occurs.
+- Internal authenticator enrollment stores a Fernet-encrypted TOTP secret using
+  the separate environment-provided `ABOUTS_MFA_ENCRYPTION_KEY`. It uses
+  six-digit, 30-second codes with a provisional one-step clock-drift window,
+  rejects previously used counters and consecutive identical codes, and does
+  not activate users. Provisioning URIs and keys are secrets and must not be
+  logged. A missing, invalid or wrong key fails explicitly. Losing or changing
+  the key makes stored secrets unreadable; key rotation and recovery are not
+  implemented. An identical consecutive code can be rejected until it changes.
+  No public route, MFA-enforced sign-in, attempt throttling, lockout or
+  support-assisted reset exists. Do not use this foundation with real customer
+  data before those controls, secure key operations and independent security
+  review. Rolling back its migration would discard enrolled authenticator
+  records and requires a backup and appropriate approval.
 - No login, signup, session or MFA flow is exposed. Before enabling customer
   access, design and verify contact ownership, independent authenticator
   challenges, recovery, lockout, and server-side binding to the linked account.

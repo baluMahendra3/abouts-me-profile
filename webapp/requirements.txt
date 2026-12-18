@@ -1,9 +1,13 @@
 asgiref==3.14.0
+cffi==2.1.1; platform_python_implementation != "PyPy"
+cryptography==51.0.1
 Django==5.2.20
 dnspython==2.9.2
 email-validator==2.4.0
 idna==3.22
 psycopg[binary]==3.3.10
+pycparser==3.12; implementation_name != "pypy"
+pyotp==2.12.5
 sqlparse==0.6.1
 typing-extensions==4.16.0; python_version < "3.13"
 tzdata==2026.6; sys_platform == "win32"

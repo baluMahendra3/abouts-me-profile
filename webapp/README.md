@@ -45,6 +45,13 @@ Internal email-verification operations support five-minute single-use tokens
 and international addresses. They do not send email or expose login, and must
 not be used with real customer data until provider and privacy safeguards are
 implemented. Use Python 3.12 for the documented setup.
+Internal authenticator enrollment encrypts its secret using a separate
+`ABOUTS_MFA_ENCRYPTION_KEY` and checks time-based codes. It does not expose
+sign-in, rate limiting, recovery, key rotation or a customer interface; do not
+use it with real customer data. The key must be a securely managed Fernet key,
+separate from the Django secret, and must never be committed or logged. Losing
+or changing it makes existing secrets unreadable; rotation and recovery
+procedures remain undesigned.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
 

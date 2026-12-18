@@ -1,0 +1,38 @@
+# abouts.me application foundation
+
+This separate Django application is an initial development foundation, not a
+released profile platform. The existing static sample site remains unchanged.
+Accounts, profiles, payments, production deployment and other launch features
+are not implemented.
+
+## Local setup (PowerShell)
+
+From the repository root:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r webapp\requirements.txt
+$env:ABOUTS_SECRET_KEY = .\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(50))"
+$env:ABOUTS_DEBUG = "1"
+.\.venv\Scripts\python webapp\manage.py check
+.\.venv\Scripts\python webapp\manage.py test core
+.\.venv\Scripts\python webapp\manage.py runserver
+```
+
+Open `http://127.0.0.1:8000/`. Environment variables set in PowerShell last only
+for that shell. Generate a new development key for another shell; never commit
+keys or credentials. SQLite is the local default, and its database file is
+ignored by Git. No schema or migration has been created.
+
+## PostgreSQL configuration
+
+For a separately provisioned PostgreSQL database, set `ABOUTS_DB_ENGINE` to
+`postgresql` and provide `ABOUTS_DB_NAME`, `ABOUTS_DB_USER`,
+`ABOUTS_DB_PASSWORD`, and `ABOUTS_DB_HOST` through environment variables.
+`ABOUTS_DB_PORT` defaults to `5432`. The app fails explicitly if required
+settings are missing. No PostgreSQL server or connection has been verified.
+
+This setup is for local development only. Production secrets, allowed hosts,
+HTTPS, database provisioning, backups, deployment and operational controls
+must be designed and verified before deployment. `ABOUTS_DEBUG=1` enables
+Django's development debug mode and must not be used in production.

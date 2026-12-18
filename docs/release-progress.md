@@ -1,0 +1,289 @@
+# Release progress tracker
+
+Snapshot: 18 December 2026. Source of business rules and full details: [business context](business-context.md). The release groupings below are provisional except the recorded first-release boundaries. This tracker is a work breakdown, not a new approval or a replacement for the source requirements.
+
+## Status and evidence
+
+- **Backlog**: pending or status unknown; not proof that no work exists. **Ready**: prerequisites for starting are met. **In progress**: evidence of active work. **Testing**: verification is underway. **Blocked**: a specific dependency prevents progress. **Done**: acceptance criteria and applicable checks have evidence.
+- Unless an item says otherwise, it is **Backlog** with no verified platform implementation or test evidence in this snapshot. No individual implementer, completion date, or test result is assumed. Items are grouped for readability and must be split into smaller traceable work when execution starts.
+- Scope checked: business context, tracked repository file list and recent local commits; GitHub issue lookup failed because the repository could not be resolved with the available access. Remote issues and pull requests were not verified. The doctor profile is a sample, not proof the profile platform exists.
+- Each update should identify the item ID, date, status, evidence or test result, blocker if any, and next action. Link relevant code, tests, design, or issue; use **not verified** when evidence is unavailable. The owner and technical team, not this tracker, approve release.
+- The owner prefers all five agents on each request. Record actual participation by Business, Architect, Developer, Tester and Progress agents, including unavailable or unperformed reviews; their invocation depends on runtime and applicable constraints. A reviewer's role perspective is not an independent agent review.
+
+## Current preparation
+
+| ID | Status | Work / evidence and next action |
+| --- | --- | --- |
+| P-01 | Done | Business context and four role definitions are tracked in the repository at commit `7dca2f3`. This documents planning, not platform delivery. |
+| P-02 | In progress | Progress Agent and this baseline are local changes; validate and publish only when authorized. |
+| P-03 | Blocked | Shared GitHub backlog discovery: repository lookup failed with available access; verify repository access before reconciling issues or creating a board. |
+| P-04 | In progress | [Feasibility assessment](architecture-feasibility.md#8-budget-feasibility-framework) drafted 18 December 2026 by Architect Agent; actual team capacity, supplier quotes, total cost and launch feasibility remain unverified. Next: obtain inputs and calculate scenarios. |
+| P-05 | In progress | [Initial architecture](architecture-feasibility.md) drafted by Architect Agent. On 18 December 2026 the owner selected Django and PostgreSQL for starting development; see [foundation decision](foundation-architecture.md). Technical-team review, provider verification and release approval remain open. |
+| P-06 | Backlog | Verify Razorpay merchant eligibility, INR and international coverage, payment methods, recurring authorization, and safe monitoring. |
+| P-07 | Backlog | Owner arranges qualified legal/privacy review: data collection, younger users, exports, marketing, transfers, retention, refunds, tax, invoices, and renewal disclosures. |
+| P-08 | Backlog | Refine first-release acceptance scenarios, published-profile target, estimates, team ownership, and release milestones; verify accessibility gap for optional image descriptions. |
+
+**18 December 2026 foundation work:** The assistant used the existing role instructions and documents directly; no separate Business, Architect, Developer, Tester or Progress Agent review was performed for this increment. A local [Django foundation](../webapp/README.md) was created with six passing focused tests and a passing Django system check. PostgreSQL connectivity and independent review remain unverified; no launch features or deployment were completed.
+
+## Release 1: Economy launch
+
+Full details and exact rules remain in [first-release scope](business-context.md#first-release-scope), [requirements](business-context.md#requirements-and-acceptance-criteria), and their linked subsections. A first-release listing does not resolve unspecified details or authorize provisional enhancements.
+
+### Accounts, privacy, and security
+
+| ID | Status | Pending work / source |
+| --- | --- | --- |
+| R1-01 | Backlog | Account creation, multiple separately subscribed profiles, and signup details with purpose and privacy notice. [Self-service](business-context.md#self-service-profile-creation) |
+| R1-02 | Backlog | Email/password, mobile OTP and Google sign-in; authenticator factor, verified email and mobile before publication. [Account security](business-context.md#account-security-and-privacy) |
+| R1-03 | Backlog | Verified identity linking, independent factor for each sign-in method, recovery and support-assisted authenticator reset. |
+| R1-04 | Backlog | Verified contact changes, failed-sign-in lockout, and security alerts. |
+| R1-05 | Backlog | Signup-data privacy, account/profile deletion requests and retention obligations; specialist review of export and marketing preferences. |
+| R1-06 | Backlog | Guardian-managed and minor accounts only as permitted; determine market safeguards with specialist. |
+| R1-07 | Backlog | Rate limits, upload validation and malware scanning, audited temporary restrictions and review. |
+
+### Profiles, templates, and publishing
+
+| ID | Status | Pending work / source |
+| --- | --- | --- |
+| R1-08 | Backlog | Browse templates before signup; create profiles for varied subjects, category-required fields and administrator configuration. [Self-service](business-context.md#self-service-profile-creation) |
+| R1-09 | Backlog | Five Economy templates: two professional, two business, one general; single-page navigation, prescribed fields and sections, presets and text limits. [Templates](business-context.md#initial-economy-templates) |
+| R1-10 | Backlog | Content and images: input guidance, limits, allowed image formats/size, optional photos, section rename/reorder and tier limits. |
+| R1-11 | Backlog | Desktop/mobile preview, mobile Edit/Preview tabs, customization and accessible interactions. |
+| R1-12 | Backlog | Autosave/manual save, saving/saved/error states, retry preserving edits, and editing/publication validation. |
+| R1-13 | Backlog | One unpublished draft per account, including edits to published profiles; three-month review, reminders, extension and last-published preservation. |
+| R1-14 | Backlog | Template switching and compatible-content preservation; prevent changes when limits are exceeded. |
+| R1-15 | Backlog | Free draft/preview; paid or eligible zero-cost publication; published edits require preview and republish. |
+| R1-16 | Backlog | Address format, reservations, availability checks, publication reservation, change warning and retained expired address. |
+| R1-17 | Backlog | Voluntary unpublish and later republication without ending subscription. |
+| R1-18 | Backlog | Owner-controlled contact form, visitor disclosure/confirmation, private owner inbox, notifications, replies, retention, spam and save-failure handling. [Contact form](business-context.md#profile-contact-form) |
+| R1-19 | Backlog | Editable SEO metadata, indexing/removal requests and social previews without promising search-engine behavior. [Search](business-context.md#search-and-sharing) |
+
+### Billing, payment, and renewal
+
+| ID | Status | Pending work / source |
+| --- | --- | --- |
+| R1-20 | Backlog | Economy annual pricing, editable database-backed prices, tax-inclusive checkout display, country/payment availability, and 15-minute price lock. [Tiers and payments](business-context.md#tiers-and-payments) |
+| R1-21 | Backlog | Coupons: one per eligible profile charge, expiry, usage and customer eligibility, zero-floor discount and no unused credit. |
+| R1-22 | Backlog | Zero-cost activation and confirmation, one-year expiry, manual versus properly authorized automatic renewal. |
+| R1-23 | Backlog | Payment integration with unique attempt references, gateway confirmation, pending prevention, failure retry, duplicate-charge investigation and support escalation; P-06 applies. |
+| R1-24 | Backlog | Receipts, payment history and business invoice requests; legal and tax checks apply. |
+| R1-25 | Backlog | Manual/automatic renewal controls and required consent; email/SMS reminders and price-change notice; validate disclosure requirements. [Renewal](business-context.md#renewal-and-expiry) |
+| R1-26 | Backlog | Failed renewal notification, expiry unpublish, pending-payment grace up to seven days, late-success restoration and suspension/deletion/voluntary-unpublish safeguards. |
+| R1-27 | Backlog | One-year expired-content retention from unpublication and administrator review; no automatic deletion specified. |
+| R1-28 | Backlog | Review proposed no-refund policy against law and provider obligations before implementation. |
+
+### Support, administration, content, and operations
+
+| ID | Status | Pending work / source |
+| --- | --- | --- |
+| R1-29 | Backlog | Public/account ticket submission, IDs/categories/statuses, linked or unlinked profiles, email updates and customer account tracking. [Customer support](business-context.md#customer-support) |
+| R1-30 | Backlog | Ticket priorities, close/reopen rules including unauthenticated email-OTP flow, attachments and support response target. |
+| R1-31 | Backlog | Public feedback form and authorized access. |
+| R1-32 | Backlog | Content policies, report reasons and private reporter details, review, suspension, notification and customer review request. [Content and reporting](business-context.md#content-and-reporting) |
+| R1-33 | Backlog | Administrator MFA, Owner/Support/Content Reviewer role boundaries, price and authorized coupon administration and action audit. [Administrator dashboard](business-context.md#administrator-dashboard) |
+| R1-34 | Backlog | Track signups, published profiles, paid subscriptions and renewals for authorized staff; define calculation and data safeguards. |
+| R1-35 | Backlog | India data hosting; daily backups, 14-day retention, monthly restore tests, deletion safeguards and 48-hour restoration target. [Operations](business-context.md#operations-and-service-quality) |
+| R1-36 | Backlog | Five-minute checks, alerts after two failures, separate 99% journey availability and safe payment-check coverage; verify provider support. |
+| R1-37 | Backlog | WCAG 2.2 AA assessment, keyboard/screen-reader testing, slow-connection behavior and resolution of critical barriers. |
+| R1-38 | Backlog | Public-profile LCP target and measurement setup, owner performance information, outage message and privacy safeguards. |
+| R1-39 | Backlog | Incident response and customer notification, subject to legal and authority-notification requirements. |
+| R1-40 | Backlog | Verify launch scenarios and independent high-risk testing; resolve critical payment, security, data-loss, legal, privacy and accessibility blockers and obtain joint release approval. |
+
+### Provisional support and administrator enhancements
+
+These are not approved additions to Release 1. Determine scope, feasibility, cost and timing before committing.
+
+| ID | Status | Pending proposal / source |
+| --- | --- | --- |
+| PX-01 | Backlog | Ticket queue, assignment, internal notes, guided request form and verified linking. [Support operations](business-context.md#support-operations-and-transaction-investigation-provisional-recommendations) |
+| PX-02 | Backlog | Transaction timeline, correlation IDs, zero-cost activation reference, structured logs and separate protected transaction/audit history. |
+| PX-03 | Backlog | Provider status refresh, mismatch escalation, authorized idempotent internal reprocessing and guided forms; no duplicate charge or unsafe replay. |
+| PX-04 | Backlog | Fine-grained staff permissions, access audit, operational dashboards and retention/privacy safeguards. [Administrator access](business-context.md#administrator-access-and-platform-analytics-provisional-recommendations) |
+
+## Release 2: expanded tiers and billing
+
+Provisional sequencing; all items Backlog. See [tier pricing](business-context.md#tiers-and-payments), [tier changes](business-context.md#tier-changes), and [renewal](business-context.md#renewal-and-expiry).
+
+| ID | Status | Pending work |
+| --- | --- | --- |
+| R2-01 | Backlog | Confirm Premium/Ultra prices, templates, section/photo/video limits, customization and category requirements. |
+| R2-02 | Backlog | Additional templates, compatible content, video embeds/uploads, format/provider decisions and media safeguards. |
+| R2-03 | Backlog | Upgrade/downgrade rules: monthly unused value, fees, discount-paid credit, content limits and new-term calculation. |
+| R2-04 | Backlog | Define and test calendar-month, fractional-day, monetary tie and prior-change calculations with worked examples. |
+| R2-05 | Backlog | Advance-paid years, fixed purchase price, original future tier and interaction with automatic renewal and agent commission. |
+| R2-06 | Backlog | Lower prepaid-tier excess content, higher-tier payment/credit and exact excess-time conversion, rounding and authorization. |
+
+## Release 3: custom domains
+
+Provisional sequencing; all items Backlog. See [custom domains](business-context.md#custom-domains).
+
+| ID | Status | Pending work |
+| --- | --- | --- |
+| R3-01 | Backlog | Select provider; verify availability, registration/renewal pricing, integration, ownership, taxes and transfer terms. |
+| R3-02 | Backlog | Existing-domain guided connection, verification and free assistance; keep the abouts.me address available. |
+| R3-03 | Backlog | Domain purchase, show full registration/renewal prices and taxes, record platform ownership and separate charges. |
+| R3-04 | Backlog | Independent manual/automatic domain renewals, reminders, unpaid expiry and provider rules; preserve abouts.me fallback. |
+| R3-05 | Backlog | Customer transfer request tracking, initial INR 100 adjustable fee, provider charges, outstanding balances and provider/legal constraints. |
+
+## Releases 4 and 5: later proposals
+
+These provisional releases are included so work is not lost; sequencing and dates remain unapproved.
+
+| ID | Status | Pending work / source |
+| --- | --- | --- |
+| R4-01 | Backlog | Agent registration, customer ownership/authorization, editable permissions, removal and 24-hour scheduled revocation, notifications and audit. [Profile agents](business-context.md#profile-agents-later-phase) |
+| R4-02 | Backlog | Billing permissions, protected payment details and customer notification for agent financial actions. |
+| R4-03 | Backlog | Tier-based agent creation fees, cash versus platform collection, dual cash confirmation and disputes. |
+| R4-04 | Backlog | Commission eligibility, selected renewal agent, actual paid profile charge, rate changes and rounding. |
+| R4-05 | Backlog | Secure payout details, threshold and monthly scheduling, statements, failed payouts, chargeback review, tax and withholding. |
+| R5-01 | Backlog | Owner profile-view/contact-click counts, anonymous visits, measurement privacy and consent review. [Analytics and comments](business-context.md#profile-analytics-and-visitor-comments-later-phase) |
+| R5-02 | Backlog | Comments, owner-controlled public/private visibility, private visitor email, disclosure and moderation/privacy decisions. |
+
+## Detailed execution checklist: architecture through end-to-end testing
+
+These are child tasks of the items above. Status and evidence are recorded in each row; links by ID identify the parent work and prerequisites, not approval of any provisional scope. Before starting a child, record its acceptance criteria, responsible person, dependencies, and evidence in its tracking entry. Parent items remain open until all applicable children and business rules are verified; add children for uncovered edge cases as designs are refined.
+
+Parent requirement IDs describe scope, not tasks that must be completed before their children. Treat child-task references as proposed sequencing and review actual dependencies when planning; a parent must not depend on its children and simultaneously block their start. Conditional tasks such as D-38 and T-15 apply only if the corresponding proposal is approved and built; record the scope decision and exclusion rather than marking unperformed work Done.
+
+### Architecture and delivery foundations
+
+| ID | Status | Parent / prerequisite | Small task and completion evidence |
+| --- | --- | --- | --- |
+| A-01 | Backlog | P-04, P-08 | Establish team capacity, release constraints and prioritized requirement list; record unresolved scope questions. |
+| A-02 | Backlog | A-01, P-04 | Estimate staffing, hosting, support, messaging, payment fees and other monthly costs; present budget and date risks to owner. |
+| A-03 | Backlog | P-05, A-01 | Document current sample-site boundaries and proposed system context, users and external dependencies. |
+| A-04 | In progress | A-03 | [Alternatives and trade-offs](architecture-feasibility.md#3-decision-record-application-and-deployment) documented; owner selected Django and PostgreSQL on 18 December 2026. Technical-team review and operating model remain open. |
+| A-05 | In progress | A-04 | [Initial boundaries](foundation-architecture.md) and broader proposed components are documented; refine responsibilities and interfaces for each slice with technical review. |
+| A-06 | Backlog | A-05 | Design accounts, profiles, drafts, published versions, templates and subscriptions data models and lifecycle. |
+| A-07 | Backlog | A-05, P-06 | Design payment-attempt and renewal states, provider events/status checks, reconciliation, concurrency and duplicate prevention. |
+| A-08 | Backlog | A-05, R1-29, R1-33 | Design tickets, content moderation, roles, authorization and administrator audit boundaries. |
+| A-09 | Backlog | A-03, R1-08 to R1-19 | Inventory screens and navigation; design mobile/desktop edit, preview, publication and error-recovery journeys. |
+| A-10 | Backlog | A-05, P-07 | Document trust boundaries, threat and privacy risks, account recovery, data retention and specialist-review dependencies. |
+| A-11 | Backlog | A-05, R1-35 to R1-39 | Design India hosting, backup/restore, monitoring, incident response, performance and accessibility verification. |
+| A-12 | Backlog | A-05, PX-01 to PX-04 | Propose support investigation, logs and reprocessing design; retain provisional scope and obtain decisions before implementation. |
+| A-13 | Backlog | A-04 to A-12 | Link requirements to designs, open decisions and test scenarios; seek business and technical review without assuming approval. |
+| A-14 | Backlog | A-04, P-04 | Design environments, CI checks, deployment approval, rollback/recovery and migration safeguards. |
+| A-15 | Backlog | P-03, P-08 | Reconcile existing tracker if accessible; add ownership and dependency links without duplicating work. |
+
+### Implementation foundations
+
+| ID | Status | Parent / prerequisite | Small task and completion evidence |
+| --- | --- | --- | --- |
+| D-01 | In progress | A-04, A-05 | Assistant created the separate [application foundation](../webapp/README.md) on 18 December 2026 without changing the existing sample files; local checks pass. Technical review and PostgreSQL connectivity verification remain open. |
+| D-02 | In progress | A-14 | Six focused local tests and Django system check passed on 18 December 2026; dependency locking and an agreed CI environment remain open. |
+| D-03 | In progress | A-10, A-14 | Local settings require an environment-provided secret. Production secrets and environment separation remain undesigned and unverified. |
+| D-04 | Backlog | A-06 | Implement initial persistence and safe schema migration mechanism. |
+| D-05 | Backlog | A-05, A-09 | Establish shared accessible UI navigation, form validation, loading and error patterns. |
+| D-06 | Backlog | A-11 | Implement approved operational logging and health checks without sensitive data; do not assume provisional support tools are approved. |
+
+### Release 1 implementation slices
+
+| ID | Status | Parent / prerequisite | Small task and completion evidence |
+| --- | --- | --- | --- |
+| D-07 | Backlog | R1-01, A-06 | Implement account registration and privacy notice for required signup fields. |
+| D-08 | Backlog | R1-02, D-07 | Implement email/password sign-in and verified email. |
+| D-09 | Backlog | R1-02, D-07 | Implement mobile OTP sign-in and verified mobile. |
+| D-10 | Backlog | R1-02, D-07 | Implement Google sign-in using verified identity checks. |
+| D-11 | Backlog | R1-02, R1-03 | Implement authenticator enrollment and independent second-factor checks. |
+| D-12 | Backlog | R1-03, R1-04 | Implement identity linking, account recovery, contact changes, lockout and security alerts. |
+| D-13 | Backlog | R1-05 to R1-07, P-07 | Implement applicable privacy, deletion request, guardian and abuse safeguards after required policy decisions. |
+| D-14 | Backlog | R1-08, R1-09 | Implement public template browsing and the five Economy template choices. |
+| D-15 | Backlog | R1-09, R1-10 | Implement category fields, sections, presets, text and media limits, and administrator field configuration. |
+| D-16 | Backlog | R1-11, R1-12 | Implement mobile and desktop editing, preview, autosave, manual save and failed-save recovery. |
+| D-17 | Backlog | R1-13, R1-14 | Implement draft limit, retention review/reminders and template switching with compatible-content preservation. |
+| D-18 | Backlog | R1-15 to R1-17 | Implement publication, draft changes, address validation/reservation and voluntary unpublishing. |
+| D-19 | Backlog | R1-18 | Implement contact form submission, privacy disclosure, notifications, owner-only inbox and reply flow. |
+| D-20 | Backlog | R1-18 | Implement contact-request retention, spam controls and failed-save recovery. |
+| D-21 | Backlog | R1-19 | Implement editable search metadata, indexing/removal requests and social previews. |
+| D-22 | Backlog | R1-20, R1-33 | Implement Economy price configuration, price lock, applicable tax display and checkout availability. |
+| D-23 | Backlog | R1-21, R1-22 | Implement coupon validation, zero-cost activation and authorization rules. |
+| D-24 | Backlog | R1-23, A-07, P-06 | Implement provider integration, unique payment attempts, status confirmation and pending-payment protection. |
+| D-25 | Backlog | R1-23, D-24 | Implement confirmed-failure retry, duplicate-charge handling and unresolved-payment escalation. |
+| D-26 | Backlog | R1-24, D-24 | Implement receipts, payment history and business invoice-request flow. |
+| D-27 | Backlog | R1-25, P-06, P-07 | Implement renewal choices, required authorization, reminder scheduling and price-change notices. |
+| D-28 | Backlog | R1-26, R1-27 | Implement expiry, pending grace, late success, publication safeguards and retained-content review. |
+| D-29 | Backlog | R1-29, R1-30 | Implement ticket creation, customer tracking, status, priority, attachments and notifications. |
+| D-30 | Backlog | R1-30 | Implement guest email-OTP ticket close/reopen without exposing ticket details. |
+| D-31 | Backlog | R1-31, R1-32 | Implement feedback, profile reports, reviewer decisions, suspension notices and review requests. |
+| D-32 | Backlog | R1-33, A-08 | Implement staff MFA, role authorization, administrator actions and audit history. |
+| D-33 | Backlog | R1-34, A-11 | Implement authorized first-release platform metric collection with defined calculations and privacy safeguards. |
+| D-34 | Backlog | R1-35, A-11 | Implement configured backup, restoration and retention safeguards; document operational procedure. |
+| D-35 | Backlog | R1-36, A-11 | Implement journey checks, alerting and availability reporting; document any payment-check gap. |
+| D-36 | Backlog | R1-37, R1-38 | Implement applicable accessibility and performance improvements and outage message. |
+| D-37 | Backlog | R1-39, A-11 | Prepare authorized incident-response workflow and customer notification mechanism. |
+| D-38 | Backlog | PX-01 to PX-04, A-12 | If approved, split and implement support enhancements with permission, audit, retry and privacy safeguards; otherwise keep deferred. |
+
+### Development work controls
+
+Apply these controls to each relevant implementation slice above; record results against the slice rather than treating this table as evidence of completion.
+
+| ID | Status | Parent / prerequisite | Small task and completion evidence |
+| --- | --- | --- | --- |
+| W-01 | Backlog | P-08, A-13 | Split each selected feature into independently testable work items with business-rule links, acceptance criteria, role owner and actual prerequisites. |
+| W-02 | Backlog | W-01 | Inspect existing behavior, designs and related code; record missing decisions before implementation. |
+| W-03 | Backlog | W-01, A-05 | Define relevant UI, service, data and integration contracts and compatibility impacts for each slice. |
+| W-04 | Backlog | W-03 | Implement each approved slice with validation, permission enforcement and explicit failure handling. |
+| W-05 | Backlog | W-04 | Add focused automated unit and integration checks for the changed behavior and boundary/failure cases; record commands and results. |
+| W-06 | Backlog | W-04 | Record schema or configuration changes, migration and rollback considerations, secrets handling and deployment prerequisites where applicable. |
+| W-07 | Backlog | W-04, W-05 | Review affected code and business rules; document defects, risk, actual reviewer and any unperformed independent review. |
+| W-08 | Backlog | W-05, W-07 | Hand off requirement links, changed files, test evidence, open defects, operational impact and next action to the relevant roles. |
+| W-09 | Backlog | W-08 | Update each affected tracker item and its parent with status, date, evidence, blockers and actual agent participation; do not mark a parent Done prematurely. |
+| W-10 | Backlog | A-14, T-19 | Prepare release deployment and rollback runbook, operational handover and post-deployment checks without deploying or approving a release by assumption. |
+
+### Verification and end-to-end completion
+
+Execute only in an authorized isolated environment with synthetic data and provider test facilities. Tests are planned, not run; link actual environment, commands, results, defects and re-test evidence to each entry.
+
+| ID | Status | Parent / prerequisite | Small task and expected verification |
+| --- | --- | --- | --- |
+| T-01 | Backlog | P-08, A-13 | Prepare requirement-to-scenario matrix covering normal, boundary, denied and failure paths; flag missing acceptance criteria. |
+| T-02 | Backlog | D-02, T-01 | Prepare isolated test environments, accounts and synthetic data; record external dependencies and simulation limits. |
+| T-03 | Backlog | D-07 to D-13 | Run automated and manual authentication, factor, identity-linking, recovery, authorization and privacy checks. |
+| T-04 | Backlog | D-14 to D-17 | Test all five templates, category fields, section/media limits, mobile preview, switching and preservation. |
+| T-05 | Backlog | D-16, D-17 | Test autosave/manual save, interrupted or failed save, draft limit, review and reminders without data loss. |
+| T-06 | Backlog | D-18, D-21 | Test address conflicts and format, publication, draft edits, voluntary unpublishing, metadata and search requests. |
+| T-07 | Backlog | D-19, D-20 | Test contact submission, owner-only access, notifications, replies, retention, spam and save failure. |
+| T-08 | Backlog | D-22, D-23 | Test pricing, taxes, price-lock boundaries, coupon eligibility and free activation/renewal authorization. |
+| T-09 | Backlog | D-24, D-25 | Test provider success, failure, pending and unknown states, concurrent attempts, repeated events, retries and duplicate charges in test facilities. |
+| T-10 | Backlog | D-26, D-27 | Test receipts, invoice requests, renewal consent, reminders and price-change notice boundaries. |
+| T-11 | Backlog | D-28 | Test grace expiry, failure during grace, late success, retention and suspension/deletion/voluntary-unpublish protections. |
+| T-12 | Backlog | D-29, D-30 | Test account and guest tickets, status/priority, OTP, attachments and unauthorized access. |
+| T-13 | Backlog | D-31, D-32 | Test reports, feedback, suspensions, staff role boundaries, administrator MFA and audit. |
+| T-14 | Backlog | D-33 to D-37 | Verify metric definitions and permissions, backup restoration, alerts, incident workflow, accessibility and performance against recorded targets. |
+| T-15 | Backlog | D-38 | If support enhancements are approved and built, test investigation access, masking, audit, failed retry and no duplicate effect. |
+| T-16 | Backlog | T-02 to T-10 | End-to-end: browse, sign up, verify, build and preview, pay or use an eligible free coupon, publish and view the profile. |
+| T-17 | Backlog | T-05 to T-12 | End-to-end: edit a published profile, recover a failed save, contact its owner, raise and track a support ticket. |
+| T-18 | Backlog | T-09 to T-11 | End-to-end: pending/failed renewal through grace and recovery, including safe handling of duplicate or late confirmation. |
+| T-19 | Backlog | T-03 to T-18 | Record defects, severity, reproduction and evidence; fix through appropriate role, re-test changes and run affected regression tests. |
+| T-20 | Backlog | T-14, T-19, P-06, P-07 | Compile test evidence and residual risks; obtain owner and technical release decision only after required gates are satisfied. |
+
+### Later-release design, build, and test slices
+
+All assignments below follow the provisional roadmap; no dates or approval are implied.
+
+| ID | Status | Parent / prerequisite | Small task and completion evidence |
+| --- | --- | --- | --- |
+| L-01 | Backlog | R2-01, R2-02 | Design and implement expanded tier entitlements, templates and video handling after limits and formats are confirmed. |
+| L-02 | Backlog | R2-03, R2-04 | Resolve billing examples and implement upgrade/downgrade calculations and limit enforcement. |
+| L-03 | Backlog | R2-05, R2-06 | Resolve prepaid-year, conversion, renewal and commission interactions; implement approved rules. |
+| L-04 | Backlog | L-01 to L-03 | Test tier entitlements, media, upgrade/downgrade calculations and prepaid-year transitions end to end. |
+| L-05 | Backlog | R3-01 | Compare domain providers and verify pricing, ownership, integration and transfer conditions. |
+| L-06 | Backlog | R3-02, R3-03, L-05 | Design and implement connection verification, assisted setup, registration, separate billing and fallback. |
+| L-07 | Backlog | R3-04, R3-05, L-05 | Implement independent renewal, reminders, expiry handling and authorized transfer requests/fees. |
+| L-08 | Backlog | L-06, L-07 | Test domain connection, purchase, failed renewal, fallback and transfer flows using provider-approved test facilities. |
+| L-09 | Backlog | R4-01 to R4-05 | Refine and implement agent authorization, fees, commissions, payout and specialist-reviewed safeguards in separately testable slices. |
+| L-10 | Backlog | L-09 | Test agent access removal, eligible commissions, payout failures and disputes end to end. |
+| L-11 | Backlog | R5-01, R5-02 | Refine and implement owner analytics and comments after privacy and moderation decisions. |
+| L-12 | Backlog | L-11 | Test analytics, anonymous visits, comment visibility, private email and moderation safeguards. |
+
+## Coverage check
+
+- The existing release items map to sections of the business context; the execution checklist adds architecture, build and test children without changing their release scope. Parent rows are not complete merely because one child passes.
+- This is a manually reviewed baseline, not a claim that every atomic requirement or edge case has an individual task. A formal plan-to-tasks quality gate cannot run because `constitution.md` and `plan.md` are not present; requirement-to-task mappings and acceptance criteria must be refined as designs are agreed.
+- The planned user journeys do not establish that the platform exists or that end-to-end tests have run. Provider, legal and accessibility evidence remains outstanding.
+
+## Coverage and open decisions
+
+- Cross-reference the complete [open questions](business-context.md#open-questions), [recommendations](business-context.md#recommendations-and-assumptions), and detailed section rules before designing or closing an item. Provisional contact-reply email delivery, report-review timing, optional video formats and domain-provider selection need review; they are not approvals.
+- Some source requirements lack a clear release assignment, including additional categories and advanced operational tools. Keep them visible and seek a decision rather than assuming inclusion. Assess tier-change and advance-year edge cases with later agent features where they intersect.
+- No complete requirement-by-requirement implementation or test audit has been performed. Absence of verified evidence is not proof of absence; revisit status after inspecting the relevant implementation and actual test results. No percentage complete is claimed.

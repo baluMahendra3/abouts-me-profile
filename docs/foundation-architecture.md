@@ -1,0 +1,38 @@
+# Initial application foundation
+
+## Decision and scope
+
+On 18 December 2026 the project owner selected Django and PostgreSQL as the
+direction for starting development, following the alternatives in the
+[feasibility assessment](architecture-feasibility.md#3-decision-record-application-and-deployment).
+Technical-team review, provider selection, costs, operating model and release
+approval remain open. Django's 5.2 LTS series is the initial dependency;
+supported versions and security updates must be maintained.
+
+The application lives separately in `webapp`, leaving the existing static
+sample and its routes unchanged. It begins as a single Django project with one
+small core module. Accounts, profiles, templates, billing and support will be
+separate logical domains as their designs and acceptance criteria mature; no
+microservices or speculative data models are introduced here.
+
+## Configuration and boundaries
+
+- SQLite supports local setup; PostgreSQL is configurable through explicit
+  environment variables. Production data location, hosting and backup providers
+  are not selected, and PostgreSQL connectivity has not been verified.
+- A secret key must be supplied in the environment. The development server and
+  debug mode are not production deployment mechanisms.
+- The initial page explicitly states that profile creation is unavailable. It
+  does not expose customer data, collect inputs, make payments or call providers.
+- Authentication, persistent user data, production settings, operational health
+  checks, observability and deployment need separate designs and verification.
+
+## Verification and next work
+
+The foundation's focused tests cover its initial response, unknown routes, and
+database configuration including missing and unsupported values. See
+[developer setup](../webapp/README.md) for commands and limitations.
+Next, review the account and profile models, define a testable first user
+journey, verify PostgreSQL with an isolated server, and establish CI and
+environment safeguards before implementing sensitive workflows. Provider,
+legal, privacy, accessibility, budget and launch gates remain open.

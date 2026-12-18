@@ -49,8 +49,8 @@ Full details and exact rules remain in [first-release scope](business-context.md
 | R1-09 | In progress | Five preliminary examples added; full usable Economy templates, editable sections, presets and text limits remain open. [Templates](business-context.md#initial-economy-templates) |
 | R1-10 | In progress | Initial Economy text-limit validation added 18 December 2026; user-facing guidance, images, section controls and tier limits remain open. |
 | R1-11 | In progress | A temporary text preview with live updates and mobile Edit/Preview controls was added 18 December 2026; the saved editor and accessibility review remain open. |
-| R1-12 | Backlog | Autosave/manual save, saving/saved/error states, retry preserving edits, and editing/publication validation. |
-| R1-13 | Backlog | One unpublished draft per account, including edits to published profiles; three-month review, reminders, extension and last-published preservation. |
+| R1-12 | In progress | Internal revision-checked draft writes added 18 December 2026; customer save UI, autosave, retries and publication validation remain open. |
+| R1-13 | In progress | Database enforces one internal draft per account; published-profile edits, review, reminders and retention remain open. |
 | R1-14 | Backlog | Template switching and compatible-content preservation; prevent changes when limits are exceeded. |
 | R1-15 | Backlog | Free draft/preview; paid or eligible zero-cost publication; published edits require preview and republish. |
 | R1-16 | In progress | Public format and initial reserved-name checker added 18 December 2026; it does not check availability or reserve names. Atomic reservation, change warning and expired-address retention remain open. |
@@ -154,7 +154,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | A-03 | Backlog | P-05, A-01 | Document current sample-site boundaries and proposed system context, users and external dependencies. |
 | A-04 | In progress | A-03 | [Alternatives and trade-offs](architecture-feasibility.md#3-decision-record-application-and-deployment) documented; owner selected Django and PostgreSQL on 18 December 2026. Technical-team review and operating model remain open. |
 | A-05 | In progress | A-04 | [Initial boundaries](foundation-architecture.md) and broader proposed components are documented; refine responsibilities and interfaces for each slice with technical review. |
-| A-06 | Backlog | A-05 | Design accounts, profiles, drafts, published versions, templates and subscriptions data models and lifecycle. |
+| A-06 | In progress | A-05 | Initial account identifier and draft model documented; authentication, profiles, published versions, subscriptions and lifecycle design remain open. |
 | A-07 | Backlog | A-05, P-06 | Design payment-attempt and renewal states, provider events/status checks, reconciliation, concurrency and duplicate prevention. |
 | A-08 | Backlog | A-05, R1-29, R1-33 | Design tickets, content moderation, roles, authorization and administrator audit boundaries. |
 | A-09 | In progress | A-03, R1-08 to R1-19 | Initial public catalog and example-preview navigation implemented; mobile/desktop editing, publication and error-recovery designs remain open. |
@@ -172,7 +172,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-01 | In progress | A-04, A-05 | Assistant created the separate [application foundation](../webapp/README.md) on 18 December 2026 without changing the existing sample files; local checks pass. Technical review and PostgreSQL connectivity verification remain open. |
 | D-02 | In progress | A-14 | [GitHub Actions workflow](../.github/workflows/django-tests.yml) passed for commit `37e0d24` on 18 December 2026: [run 50311079599](https://github.com/baluMahendra3/abouts-me-profile/actions/runs/50311079599). The local suite passed 25 tests; dependency locking remains open. |
 | D-03 | In progress | A-10, A-14 | Local settings require an environment-provided secret. Production secrets and environment separation remain undesigned and unverified. |
-| D-04 | Backlog | A-06 | Implement initial persistence and safe schema migration mechanism. |
+| D-04 | In progress | A-06 | Internal draft model and initial migration added on 18 December 2026; production migration, PostgreSQL verification and customer-data safeguards remain open. |
 | D-05 | Backlog | A-05, A-09 | Establish shared accessible UI navigation, form validation, loading and error patterns. |
 | D-06 | Backlog | A-11 | Implement approved operational logging and health checks without sensitive data; do not assume provisional support tools are approved. |
 
@@ -190,7 +190,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-14 | In progress | R1-08, R1-09 | Assistant implemented public browsing of five preliminary synthetic examples on 18 December 2026. Focused Django checks and tests cover public listing, examples and missing routes; local browser rendering was inspected. Template selection and usable profile rendering remain open; see [setup](../webapp/README.md). No independent agent review performed. |
 | D-15 | In progress | R1-09, R1-10 | Economy text validation is used by a temporary preview; saved profiles, administrator-configurable fields, sections, presets and media remain open. No independent agent review performed. |
 | D-16 | In progress | R1-11, R1-12 | Temporary unsaved live preview and mobile Edit/Preview controls added 18 December 2026. A saved editor, autosave, manual save and failure recovery remain open. No independent agent review performed. |
-| D-17 | Backlog | R1-13, R1-14 | Implement draft limit, retention review/reminders and template switching with compatible-content preservation. |
+| D-17 | In progress | R1-13, R1-14 | Internal one-draft-per-account database constraint and revision-checked writes added on 18 December 2026. Customer access, published-profile links, retention, reminders and template switching remain open. No independent agent review performed. |
 | D-18 | In progress | R1-15 to R1-17 | Address syntax and initial reserved-name validation implemented and tested locally on 18 December 2026. Availability, atomic reservation, publication and unpublishing remain open. No independent agent review performed. |
 | D-19 | Backlog | R1-18 | Implement contact form submission, privacy disclosure, notifications, owner-only inbox and reply flow. |
 | D-20 | Backlog | R1-18 | Implement contact-request retention, spam controls and failed-save recovery. |

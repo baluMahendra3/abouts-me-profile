@@ -31,8 +31,14 @@ microservices or speculative data models are introduced here.
 - Template examples offer a temporary text preview. Submitted text is rendered
   for that response, not stored by the application, and responses are marked
   non-cacheable. This is not an account, saved draft, or published profile.
-- Authentication, persistent user data, production settings, operational health
-  checks, observability and deployment need separate designs and verification.
+- An internal Account record and Draft persistence foundation use a database
+  uniqueness constraint for one draft per account and revision-checked writes
+  to reject stale saves. They have no public routes, login, published-profile
+  link or customer-data safeguards. Callers must derive the owner from a future
+  authenticated session, never a client-supplied account ID. Protect account
+  deletion while a draft exists until retention rules are implemented.
+- Authentication, customer-data safeguards, production settings, operational
+  health checks, observability and deployment need further design and verification.
 
 ## Verification and next work
 
@@ -40,10 +46,15 @@ The initial Economy profile content form checks the recorded text limits in
 both incomplete and complete modes. Complete mode checks the initial
 professional, business and general required fields; incomplete mode permits
 empty content. A profile type is needed to choose the initial rules. The
-temporary preview uses incomplete mode; this is not a save, authorization or publication gate:
+temporary preview and internal draft store use incomplete mode; this is not an
+authorization or publication gate:
 administrator-configurable categories, field rules, section limits, storage
-and revalidation at publication remain to be designed and implemented. Python
-character counts are used, including leading and trailing spaces; confirm
+and revalidation at publication remain to be designed and implemented. The
+draft store currently supports only the initial text fields; it rejects unknown
+fields rather than silently discarding them. Saves must include every supported
+field, even when empty, so a partial request cannot erase omitted content. It does not yet support editing
+published profiles, retention, reminders, media, or a customer save interface.
+Python character counts are used, including leading and trailing spaces; confirm
 user-facing Unicode counting semantics before defining a UI counter.
 
 The foundation's focused tests cover its initial response, unknown routes, and

@@ -8,6 +8,22 @@ The owner prefers consolidated, suitable default recommendations instead of a se
 
 For onboarding and status updates, distinguish the existing sample site from planned platform features. Treat the first-release scope and Decisions as recorded direction, while the later-release sequence and proposed support and administrator enhancements remain provisional. Do not describe estimates, provider capabilities, legal reviews, or features as verified or complete without evidence.
 
+## Team collaboration and decision-making
+
+- The [Business Agent](../.github/agents/business.agent.md) helps clarify business needs, maintain this context, and check work against requirements. The [Architect Agent](../.github/agents/architect.agent.md) recommends and explains technical designs, delivery approaches, and operational safeguards based on those needs.
+- The [Developer Agent](../.github/agents/developer.agent.md) implements requested work against the requirements and design, with focused tests. The [Tester Agent](../.github/agents/tester.agent.md) verifies functionality using risk-based manual and automated tests and reports evidence and defects.
+- For each requested piece of work, share relevant requirements, release boundaries, assumptions, open decisions, and dependencies with the people designing, implementing, and testing it. Link reviews to available evidence and identify missing or conflicting information; a handover is not proof of implementation or approval.
+- Routine non-conflicting recommendations remain provisional. The owner resolves material business, scope, pricing, and policy decisions; the business owner and technical team jointly approve release. Technical choices, specialist reviews, costs, and provider capabilities must not be presented as approved or verified without evidence.
+- The agents assist when involved; they do not automatically monitor work, consult stakeholders, run tests, or approve releases.
+
+### Lightweight delivery workflow
+
+- For each task, identify its goal, relevant business-context sections, release boundary, acceptance criteria, and existing design or implementation evidence. Record unresolved blockers without inventing requirements; continue independent work where safe.
+- Involve the roles needed for the task rather than requiring every agent for every change. Business clarifies requirements, architecture addresses material design choices, development implements and runs focused checks, and testing independently verifies higher-risk or requested work when available. Parallelize independent work only when it will not conflict.
+- Use a concise handover: scope and requirement links, affected files or design, decisions and assumptions, checks run with results, outstanding defects and risks, and the next responsible role. Reuse existing evidence instead of repeating work; do not treat a handover or self-review as independent validation.
+- If a defect or mismatch is found, record expected and actual behavior with evidence, have the appropriate role address it, and verify the changed behavior. Report blocked or untested items explicitly. Completion of a task does not imply overall product or release approval.
+- Keep this document authoritative for recorded business direction and open questions; use design artifacts for technical proposals and decisions, and code and test results as evidence of actual behavior. When sources disagree, flag the conflict and resolve it with the appropriate owner rather than silently choosing one.
+
 ## Vision and business idea
 
 abouts.me is envisioned as a self-service platform for creating profile websites without coding. People can choose a template, enter information, customize its appearance, preview the result, and publish it digitally.

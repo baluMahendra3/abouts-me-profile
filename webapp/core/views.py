@@ -1,3 +1,4 @@
+from django import forms
 from django.http import Http404
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
@@ -5,6 +6,7 @@ from django.views.decorators.http import require_http_methods
 
 from core.address import ProfileAddressForm
 from core.catalog import TEMPLATES
+from core.profile_content import EconomyProfileContentForm
 
 
 def index(request):
@@ -15,11 +17,64 @@ def template_catalog(request):
     return render(request, "core/catalog.html", {"templates": TEMPLATES})
 
 
-def template_preview(request, slug):
+def get_example_template(slug):
     template = next((item for item in TEMPLATES if item["slug"] == slug), None)
     if template is None:
         raise Http404("Template not found")
+    return template
+
+
+def template_preview(request, slug):
+    template = get_example_template(slug)
     return render(request, "core/preview.html", {"profile_template": template})
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def try_template(request, slug):
+    template = get_example_template(slug)
+    profile_type = template["category"].lower()
+    initial = {
+        "profile_type": profile_type,
+        "title": template["example_title"],
+        "role_or_category": template["example_subtitle"],
+        "description": template["example_description"],
+        "custom_text": "",
+    }
+    data = None
+    if request.method == "POST":
+        data = request.POST.copy()
+        data["profile_type"] = profile_type
+        if profile_type == "general":
+            data["role_or_category"] = ""
+
+    form = EconomyProfileContentForm(data, initial=initial)
+    form.fields["profile_type"].widget = forms.HiddenInput()
+    form.fields["title"].label = {
+        "professional": "Name",
+        "business": "Business name",
+        "general": "Title",
+    }[profile_type]
+    form.fields["role_or_category"].label = (
+        "Role" if profile_type == "professional" else "Business category"
+    )
+    form.fields["description"].widget = forms.Textarea(attrs={"rows": 4})
+    form.fields["custom_text"].widget = forms.Textarea(attrs={"rows": 4})
+    for name in ("title", "role_or_category"):
+        form.fields[name].help_text = "Up to 100 characters. Spaces count."
+    form.fields["description"].help_text = "Up to 500 characters. Spaces count."
+    form.fields["custom_text"].help_text = "Up to 2,000 characters. Spaces count."
+    for field in form.visible_fields():
+        field.field.widget.attrs["style"] = "width: 100%; max-width: 42rem;"
+    if request.method == "POST":
+        preview = form.cleaned_data if form.is_valid() else None
+    else:
+        preview = initial
+    return render(
+        request,
+        "core/try_template.html",
+        {"profile_template": template, "form": form, "preview": preview},
+    )
 
 
 @never_cache

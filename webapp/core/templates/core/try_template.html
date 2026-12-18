@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}
+{% block title %}Try {{ profile_template.name }} - abouts.me{% endblock %}
+{% block content %}
+<p><a href="{% url 'template-preview' profile_template.slug %}">Back to the example</a></p>
+<h1>Try {{ profile_template.name }}</h1>
+<p class="notice">This is a temporary preview, not a profile. Nothing is saved or published. Do not enter personal or sensitive information. An account will be required to create a profile.</p>
+<form method="post">
+  {% csrf_token %}
+  {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+  {% for field in form.visible_fields %}
+    {% if field.name != "role_or_category" or profile_template.category != "General" %}
+    <div>
+      <p>{{ field.label_tag }}</p>
+      {% if field.errors %}
+      <div id="{{ field.auto_id }}_error" role="alert">
+        {% for error in field.errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+      {% endif %}
+      {{ field }}
+      <p id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>
+    </div>
+    {% endif %}
+  {% endfor %}
+  <p><button type="submit">Update preview</button></p>
+</form>
+{% if preview %}
+<article class="example {{ profile_template.style }}" aria-label="Temporary preview">
+  <header class="example-header">
+    <p class="badge">{{ profile_template.category }} example</p>
+    <h2>{{ preview.title|default:"Your title" }}</h2>
+    {% if preview.role_or_category %}<p>{{ preview.role_or_category }}</p>{% endif %}
+    <p>{{ preview.description|linebreaksbr }}</p>
+  </header>
+  <section><h3>Custom text</h3><p>{{ preview.custom_text|linebreaksbr }}</p></section>
+</article>
+{% else %}
+<p>Correct the errors above to update the preview. Your entries remain in the form.</p>
+{% endif %}
+{% endblock %}

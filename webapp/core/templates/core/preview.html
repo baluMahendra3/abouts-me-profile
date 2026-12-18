@@ -3,7 +3,8 @@
 {% block content %}
 <p><a href="{% url 'template-catalog' %}">Back to example templates</a></p>
 <h1>{{ profile_template.name }}</h1>
-<p class="notice">Example only: this is not a published profile. Editing and template selection are not available yet.</p>
+<p class="notice">Example only: this is not a published profile. Creating a profile is not available yet.</p>
+<p><a href="{% url 'try-template' profile_template.slug %}">Try an unsaved preview</a></p>
 <article class="example {{ profile_template.style }}" aria-label="Example profile">
   <header class="example-header">
     <p class="badge">{{ profile_template.category }} example</p>

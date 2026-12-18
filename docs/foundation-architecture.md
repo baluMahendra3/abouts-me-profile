@@ -28,6 +28,9 @@ microservices or speculative data models are introduced here.
   list without storing or reserving names. It does not establish availability.
   Final reservation must be atomic, consider existing sample-site routes, and
   be rechecked at publication; the full reserved-name policy remains open.
+- Template examples offer a temporary text preview. Submitted text is rendered
+  for that response, not stored by the application, and responses are marked
+  non-cacheable. This is not an account, saved draft, or published profile.
 - Authentication, persistent user data, production settings, operational health
   checks, observability and deployment need separate designs and verification.
 
@@ -36,8 +39,8 @@ microservices or speculative data models are introduced here.
 The initial Economy profile content form checks the recorded text limits in
 both incomplete and complete modes. Complete mode checks the initial
 professional, business and general required fields; incomplete mode permits
-empty content. A profile type is needed to choose the initial rules. This is
-an internal building block, not a save, authorization or publication gate:
+empty content. A profile type is needed to choose the initial rules. The
+temporary preview uses incomplete mode; this is not a save, authorization or publication gate:
 administrator-configurable categories, field rules, section limits, storage
 and revalidation at publication remain to be designed and implemented. Python
 character counts are used, including leading and trailing spaces; confirm

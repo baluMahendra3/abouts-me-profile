@@ -2,11 +2,11 @@
 
 This separate Django application is an initial development foundation, not a
 released profile platform. The existing static sample site remains unchanged.
-The home page links to five preliminary public template examples. They use
-synthetic content; choosing a template, accounts, profile creation, payments,
-production deployment and other launch features are not implemented.
-An internal form validates initial Economy profile text rules for future
-builder work; it is not connected to a page, storage or publication.
+The home page links to five preliminary public template examples. Each has a
+temporary, unsaved text preview; do not enter personal or sensitive information.
+Accounts, saved profile creation, payments, production deployment and other
+launch features are not implemented. Economy text validation is used for the
+preview but is not yet a storage or publication gate.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
 

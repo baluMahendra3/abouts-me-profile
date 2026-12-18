@@ -5,7 +5,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from core.address import ProfileAddressForm
-from core.catalog import TEMPLATES
+from core.catalog import TEMPLATES, find_template
 from core.profile_content import EconomyProfileContentForm
 
 
@@ -18,7 +18,7 @@ def template_catalog(request):
 
 
 def get_example_template(slug):
-    template = next((item for item in TEMPLATES if item["slug"] == slug), None)
+    template = find_template(slug)
     if template is None:
         raise Http404("Template not found")
     return template

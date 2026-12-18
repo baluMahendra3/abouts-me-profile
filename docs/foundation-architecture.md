@@ -9,8 +9,8 @@ Technical-team review, provider selection, costs, operating model and release
 approval remain open. Django's 5.2 LTS series is the initial dependency;
 supported versions and security updates must be maintained.
 
-The application lives separately in `webapp`, leaving the existing static
-sample and its routes unchanged. It begins as a single Django project with one
+The application lives separately in `webapp`; the root static page is a
+placeholder. It begins as a single Django project with one
 small core module. Accounts, profiles, templates, billing and support will be
 separate logical domains as their designs and acceptance criteria mature; no
 microservices or speculative data models are introduced here.
@@ -26,14 +26,17 @@ microservices or speculative data models are introduced here.
   does not expose customer data, collect inputs, make payments or call providers.
 - The public address-format checker validates syntax and an initial reserved-name
   list without storing or reserving names. It does not establish availability.
-  Final reservation must be atomic, consider existing sample-site routes, and
+  Final reservation must be atomic, consider existing and previously published routes, and
   be rechecked at publication; the full reserved-name policy remains open.
 - Template examples offer a temporary text preview. Submitted text is rendered
   for that response, not stored by the application, and responses are marked
   non-cacheable. This is not an account, saved draft, or published profile.
 - An internal Account record and Draft persistence foundation use a database
   uniqueness constraint for one draft per account and revision-checked writes
-  to reject stale saves. They have no public routes, login, published-profile
+  to reject stale saves. Template selection is optional for existing drafts;
+  switching within a profile type retains content and increments the revision.
+  Cross-category switching is blocked until compatible field mapping is defined.
+  They have no public routes, login, published-profile
   link or customer-data safeguards. Callers must derive the owner from a future
   authenticated session, never a client-supplied account ID. Protect account
   deletion while a draft exists until retention rules are implemented.
@@ -50,7 +53,8 @@ temporary preview and internal draft store use incomplete mode; this is not an
 authorization or publication gate:
 administrator-configurable categories, field rules, section limits, storage
 and revalidation at publication remain to be designed and implemented. The
-draft store currently supports only the initial text fields; it rejects unknown
+draft store currently supports only the initial text fields and same-category
+template selection; it rejects unknown
 fields rather than silently discarding them. Saves must include every supported
 field, even when empty, so a partial request cannot erase omitted content. It does not yet support editing
 published profiles, retention, reminders, media, or a customer save interface.

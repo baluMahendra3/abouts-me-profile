@@ -1,8 +1,12 @@
+from unittest.mock import patch
+
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.test import TestCase
 
-from core.drafts import DraftWriteConflict, create_draft, save_draft
+from core import drafts as draft_service
+from core.drafts import DraftWriteConflict, create_draft, save_draft, switch_draft_template
 from core.models import Account, Draft
 
 
@@ -66,3 +70,77 @@ class DraftStorageTests(TestCase):
     def test_incomplete_content_can_start_a_draft(self):
         draft = create_draft(owner=self.owner, content={"profile_type": "general"})
         self.assertEqual(draft.content["title"], "")
+
+    def test_select_and_switch_template_preserves_content(self):
+        content = {**self.content, "profile_type": "professional", "role_or_category": "Example role"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="professional-classic")
+        revision = switch_draft_template(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0, template_slug="professional-modern"
+        )
+        draft.refresh_from_db()
+        self.assertEqual(revision, 1)
+        self.assertEqual(draft.template_slug, "professional-modern")
+        self.assertEqual(draft.content, content)
+
+    def test_legacy_unselected_draft_can_select_a_template(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        self.assertIsNone(draft.template_slug)
+        switch_draft_template(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0, template_slug="general-simple"
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.template_slug, "general-simple")
+        self.assertEqual(draft.content, self.content)
+
+    def test_incompatible_or_unknown_templates_do_not_change_draft(self):
+        draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        for slug in ("business-modern", "unknown", ""):
+            with self.subTest(slug=slug), self.assertRaises(ValidationError):
+                switch_draft_template(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0, template_slug=slug
+                )
+        with self.assertRaises(ValidationError):
+            save_draft(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                content={**self.content, "profile_type": "business"},
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.template_slug, "general-simple")
+        self.assertEqual(draft.revision, 0)
+        self.assertEqual(draft.content, self.content)
+
+    def test_template_switch_rejects_stale_revision_and_other_owner(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        other = Account.objects.create()
+        for owner, revision in ((self.owner, 1), (other, 0)):
+            with self.subTest(owner=owner.pk, revision=revision), self.assertRaises(DraftWriteConflict):
+                switch_draft_template(
+                    owner=owner, draft_id=draft.pk, expected_revision=revision, template_slug="general-simple"
+                )
+        draft.refresh_from_db()
+        self.assertIsNone(draft.template_slug)
+        self.assertEqual(draft.revision, 0)
+
+    def test_create_rejects_incompatible_template(self):
+        with self.assertRaises(ValidationError):
+            create_draft(owner=self.owner, content=self.content, template_slug="professional-classic")
+        self.assertFalse(Draft.objects.filter(owner=self.owner).exists())
+
+    def test_switch_detects_a_change_between_read_and_write(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        read_draft = draft_service._draft_at_revision
+
+        def change_after_read(**kwargs):
+            existing = read_draft(**kwargs)
+            Draft.objects.filter(pk=existing.pk).update(revision=F("revision") + 1)
+            return existing
+
+        with patch("core.drafts._draft_at_revision", side_effect=change_after_read):
+            with self.assertRaises(DraftWriteConflict):
+                switch_draft_template(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0, template_slug="general-simple"
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.revision, 1)
+        self.assertIsNone(draft.template_slug)
+        self.assertEqual(draft.content, self.content)

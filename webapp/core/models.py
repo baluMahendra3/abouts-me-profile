@@ -12,6 +12,7 @@ class Draft(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.OneToOneField(Account, on_delete=models.PROTECT, related_name="draft")
     content = models.JSONField()
+    template_slug = models.CharField(max_length=100, null=True, blank=True)
     revision = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

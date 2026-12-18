@@ -1,8 +1,8 @@
 # abouts.me application foundation
 
 This separate Django application is an initial development foundation, not a
-released profile platform. The existing static sample site remains unchanged.
-The home page links to five preliminary public template examples. Each has a
+released profile platform. The repository's static root page is a placeholder.
+The local Django home page links to five preliminary public template examples. Each has a
 temporary, unsaved text preview; do not enter personal or sensitive information.
 With JavaScript enabled, the example updates while typing and offers Edit and
 Preview controls on small screens. Without JavaScript, the Update preview
@@ -11,8 +11,9 @@ same category without losing entered text; cross-category switching is not yet
 available. Nothing in this demo is saved.
 Customer sign-in, a saved-profile editor, payments, production deployment and
 other launch features are not implemented. An internal, unexposed draft-storage
-foundation validates initial Economy text and prevents stale saves; it is not
-connected to the preview, authentication, or publication.
+foundation validates initial Economy text, supports same-category template
+selection and prevents stale saves; it is not connected to the preview,
+authentication, or publication.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
 

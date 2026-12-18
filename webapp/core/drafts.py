@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import F
 from django.utils import timezone
 
+from core.catalog import find_template
 from core.models import Account, Draft
 from core.profile_content import EconomyProfileContentForm
 
@@ -36,19 +37,63 @@ def _validated_content(
     return dict(form.cleaned_data)
 
 
-def create_draft(*, owner: Account, content: Mapping[str, str]) -> Draft:
-    return Draft.objects.create(owner=owner, content=_validated_content(content))
+def _validate_template(template_slug: str, profile_type: str) -> None:
+    template = find_template(template_slug)
+    if template is None:
+        raise ValidationError("Choose a valid template.")
+    if template["category"].lower() != profile_type:
+        raise ValidationError("The template must match the draft's profile type.")
+
+
+def _draft_at_revision(*, owner: Account, draft_id: UUID, expected_revision: int) -> Draft:
+    if type(expected_revision) is not int or expected_revision < 0:
+        raise ValueError("Expected revision must be a non-negative integer.")
+    draft = Draft.objects.only("content", "template_slug").filter(
+        pk=draft_id, owner_id=owner.pk, revision=expected_revision
+    ).first()
+    if draft is None:
+        raise DraftWriteConflict("Draft is unavailable or has changed; reload before saving.")
+    return draft
+
+
+def _write_draft(
+    *, owner: Account, draft_id: UUID, expected_revision: int, **changes: dict[str, str] | str
+) -> int:
+    updated = Draft.objects.filter(
+        pk=draft_id, owner_id=owner.pk, revision=expected_revision
+    ).update(revision=F("revision") + 1, updated_at=timezone.now(), **changes)
+    if updated != 1:
+        raise DraftWriteConflict("Draft is unavailable or has changed; reload before saving.")
+    return expected_revision + 1
+
+
+def create_draft(
+    *, owner: Account, content: Mapping[str, str], template_slug: str | None = None
+) -> Draft:
+    cleaned = _validated_content(content)
+    if template_slug is not None:
+        _validate_template(template_slug, cleaned["profile_type"])
+    return Draft.objects.create(owner=owner, content=cleaned, template_slug=template_slug)
 
 
 def save_draft(
     *, owner: Account, draft_id: UUID, expected_revision: int, content: Mapping[str, str]
 ) -> int:
-    if type(expected_revision) is not int or expected_revision < 0:
-        raise ValueError("Expected revision must be a non-negative integer.")
     cleaned = _validated_content(content, require_all_fields=True)
-    updated = Draft.objects.filter(
-        pk=draft_id, owner_id=owner.pk, revision=expected_revision
-    ).update(content=cleaned, revision=F("revision") + 1, updated_at=timezone.now())
-    if updated != 1:
-        raise DraftWriteConflict("Draft is unavailable or has changed; reload before saving.")
-    return expected_revision + 1
+    existing = _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    if existing.template_slug is not None:
+        _validate_template(existing.template_slug, cleaned["profile_type"])
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision, content=cleaned
+    )
+
+
+def switch_draft_template(
+    *, owner: Account, draft_id: UUID, expected_revision: int, template_slug: str
+) -> int:
+    existing = _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    cleaned = _validated_content(existing.content)
+    _validate_template(template_slug, cleaned["profile_type"])
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision, template_slug=template_slug
+    )

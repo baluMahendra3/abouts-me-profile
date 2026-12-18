@@ -6,7 +6,7 @@ Status: Draft, based on discussions with the project owner. Details remain subje
 
 The owner prefers consolidated, suitable default recommendations instead of a separate question for every detail. Propose routine, non-conflicting defaults in batches and label them as provisional; do not present them as approved requirements or override recorded decisions. Seek the owner's input when a material business or scope decision, important ambiguity, or blocker requires it. Legal and provider-dependent matters require verification rather than assumptions.
 
-For onboarding and status updates, distinguish the existing sample site from planned platform features. Treat the first-release scope and Decisions as recorded direction, while the later-release sequence and proposed support and administrator enhancements remain provisional. Do not describe estimates, provider capabilities, legal reviews, or features as verified or complete without evidence.
+For onboarding and status updates, distinguish the static placeholder and development foundation from planned platform features. Treat the first-release scope and Decisions as recorded direction, while the later-release sequence and proposed support and administrator enhancements remain provisional. Do not describe estimates, provider capabilities, legal reviews, or features as verified or complete without evidence.
 
 ## Team collaboration and decision-making
 
@@ -30,7 +30,7 @@ For onboarding and status updates, distinguish the existing sample site from pla
 
 abouts.me is envisioned as a self-service platform for creating profile websites without coding. People can choose a template, enter information, customize its appearance, preview the result, and publish it digitally.
 
-Profiles may describe people, businesses, tools, products, items, movies, games, or other subjects. The existing doctor profile is an example of a finished profile, not a limit on the platform's intended scope.
+Profiles may describe people, businesses, tools, products, items, movies, games, or other subjects. A former doctor sample was removed at the owner's request; it did not limit the platform's intended scope.
 
 ## Intended users and stakeholders
 
@@ -43,10 +43,9 @@ Profiles may describe people, businesses, tools, products, items, movies, games,
 
 The repository currently contains:
 
-- A root page that redirects to the English doctor profile: [`index.html`](../index.html).
-- An English doctor profile: [`drvamseedhar/index.html`](../drvamseedhar/index.html).
-- A Telugu doctor profile: [`te/drvamseedhar/index.html`](../te/drvamseedhar/index.html).
-- Shared styles, scripts, and images in [`assets/`](../assets/).
+- A neutral static placeholder at [`index.html`](../index.html).
+- A separate Django development foundation in [`webapp/`](../webapp/), including temporary template previews and internal draft-storage groundwork.
+- The former doctor pages and unused static assets were removed.
 
 These are observations about the existing repository, not a statement of the future business scope or an assessment of deployed functionality.
 
@@ -363,7 +362,7 @@ These are provisional recommendations, not approved requirements. They are subje
 ## Progress and next steps
 
 - Existing implementation: see Current project above.
-- The existing doctor profile is a sample; the repository observations above do not establish that the proposed platform features exist.
+- The former doctor sample was removed; the repository observations above do not establish that the proposed platform features are complete.
 - The intended direction is a self-service profile platform, followed by agent-assisted creation and commissions.
 - Next step: prepare a first-release feasibility estimate and verify external dependencies, then refine acceptance criteria and delivery milestones. Escalate material budget, scope, pricing, or approval decisions to the owner.
 

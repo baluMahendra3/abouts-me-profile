@@ -45,3 +45,7 @@ TEMPLATES = (
         "style": "simple",
     },
 )
+
+
+def find_template(slug: str) -> dict[str, str] | None:
+    return next((item for item in TEMPLATES if item["slug"] == slug), None)

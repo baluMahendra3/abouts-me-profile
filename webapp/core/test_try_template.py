@@ -60,6 +60,56 @@ class TryTemplateTests(SimpleTestCase):
         self.assertContains(response, "Sample")
         self.assertNotContains(response, "Unexpected role")
 
+    def test_switch_preserves_content_and_updates_subsequent_form_target(self):
+        response = self.client.post(
+            reverse("try-template", args=["professional-classic"]),
+            {
+                "action": "switch",
+                "target_template": "professional-modern",
+                "title": "Synthetic name",
+                "role_or_category": "Example role",
+                "description": "First line\nSecond line",
+                "custom_text": "Sample text",
+            },
+        )
+        self.assertContains(response, "Try Professional Modern")
+        self.assertContains(response, "Synthetic name")
+        self.assertContains(response, "Example role")
+        self.assertContains(response, "First line<br>Second line", html=True)
+        self.assertContains(response, "Sample text")
+        self.assertContains(response, f'action="{reverse("try-template", args=["professional-modern"])}"')
+
+    def test_switch_rejects_other_categories_and_preserves_input(self):
+        for target in ("business-modern", "unknown", ""):
+            with self.subTest(target=target):
+                response = self.client.post(
+                    reverse("try-template", args=["professional-classic"]),
+                    {
+                        "action": "switch",
+                        "target_template": target,
+                        "title": "Unsaved name",
+                        "description": "Unsaved text",
+                    },
+                )
+                self.assertContains(response, "Choose an example in the same category.")
+                self.assertContains(response, "Unsaved name")
+                self.assertContains(response, "Unsaved text")
+                self.assertContains(response, "Try Professional Classic")
+
+    def test_switch_blocks_invalid_content_without_losing_it(self):
+        response = self.client.post(
+            reverse("try-template", args=["business-classic"]),
+            {
+                "action": "switch",
+                "target_template": "business-modern",
+                "title": "x" * 101,
+                "description": "Preserve this",
+            },
+        )
+        self.assertContains(response, "Ensure this value has at most 100 characters")
+        self.assertContains(response, "Preserve this")
+        self.assertContains(response, "Try Business Classic")
+
     def test_unknown_template_and_missing_csrf_are_rejected(self):
         self.assertEqual(
             self.client.get(reverse("try-template", args=["unknown"])).status_code,

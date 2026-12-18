@@ -13,9 +13,12 @@
   {% endif %}
   <div class="preview-layout">
   <section id="preview-edit" aria-label="Edit example">
-<form id="preview-form" method="post">
+<form id="preview-form" method="post" action="{% url 'try-template' profile_template.slug %}">
   {% csrf_token %}
   {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+  {% if form.non_field_errors %}
+  <div role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+  {% endif %}
   {% for field in form.visible_fields %}
     {% if field.name != "role_or_category" or profile_template.category != "General" %}
     <div>
@@ -31,6 +34,16 @@
     {% endif %}
   {% endfor %}
   <p><button type="submit">Update preview</button></p>
+  {% if compatible_templates|length > 1 %}
+  <p><label for="target-template">Switch to another {{ profile_template.category|lower }} example</label></p>
+  <select id="target-template" name="target_template">
+    {% for item in compatible_templates %}
+    <option value="{{ item.slug }}" {% if item.slug == profile_template.slug %}selected{% endif %}>{{ item.name }}</option>
+    {% endfor %}
+  </select>
+  <p><button type="submit" name="action" value="switch">Switch example</button></p>
+  <p>Text remains in this temporary preview. Switching categories is not available yet.</p>
+  {% endif %}
 </form>
 </section>
 {% if preview %}

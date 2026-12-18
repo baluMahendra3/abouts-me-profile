@@ -6,7 +6,9 @@ The home page links to five preliminary public template examples. Each has a
 temporary, unsaved text preview; do not enter personal or sensitive information.
 With JavaScript enabled, the example updates while typing and offers Edit and
 Preview controls on small screens. Without JavaScript, the Update preview
-button submits to the server instead.
+button submits to the server instead. Users can switch between examples in the
+same category without losing entered text; cross-category switching is not yet
+available. Nothing in this demo is saved.
 Customer sign-in, a saved-profile editor, payments, production deployment and
 other launch features are not implemented. An internal, unexposed draft-storage
 foundation validates initial Economy text and prevents stale saves; it is not

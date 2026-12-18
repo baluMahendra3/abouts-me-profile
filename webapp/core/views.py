@@ -34,6 +34,9 @@ def template_preview(request, slug):
 def try_template(request, slug):
     template = get_example_template(slug)
     profile_type = template["category"].lower()
+    compatible_templates = tuple(
+        item for item in TEMPLATES if item["category"] == template["category"]
+    )
     initial = {
         "profile_type": profile_type,
         "title": template["example_title"],
@@ -67,13 +70,33 @@ def try_template(request, slug):
     for field in form.visible_fields():
         field.field.widget.attrs["style"] = "width: 100%; max-width: 42rem;"
     if request.method == "POST":
-        preview = form.cleaned_data if form.is_valid() else None
+        valid = form.is_valid()
+        action = request.POST.get("action", "preview")
+        if action == "switch" and valid:
+            target = next(
+                (item for item in compatible_templates if item["slug"] == request.POST.get("target_template")),
+                None,
+            )
+            if target is None:
+                form.add_error(None, "Choose an example in the same category.")
+                valid = False
+            else:
+                template = target
+        elif action not in ("preview", "switch"):
+            form.add_error(None, "Choose a valid preview action.")
+            valid = False
+        preview = form.cleaned_data if valid else None
     else:
         preview = initial
     return render(
         request,
         "core/try_template.html",
-        {"profile_template": template, "form": form, "preview": preview},
+        {
+            "profile_template": template,
+            "compatible_templates": compatible_templates,
+            "form": form,
+            "preview": preview,
+        },
     )
 
 

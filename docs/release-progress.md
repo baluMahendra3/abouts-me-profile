@@ -51,7 +51,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 | R1-11 | In progress | A temporary text preview with live updates and mobile Edit/Preview controls was added 18 December 2026; the saved editor and accessibility review remain open. |
 | R1-12 | In progress | Internal revision-checked draft writes added 18 December 2026; customer save UI, autosave, retries and publication validation remain open. |
 | R1-13 | In progress | Database enforces one internal draft per account; published-profile edits, review, reminders and retention remain open. |
-| R1-14 | Backlog | Template switching and compatible-content preservation; prevent changes when limits are exceeded. |
+| R1-14 | In progress | Same-category switching in the unsaved example preview preserves text and rejects invalid input. Saved-profile and cross-category switching remain open. |
 | R1-15 | Backlog | Free draft/preview; paid or eligible zero-cost publication; published edits require preview and republish. |
 | R1-16 | In progress | Public format and initial reserved-name checker added 18 December 2026; it does not check availability or reserve names. Atomic reservation, change warning and expired-address retention remain open. |
 | R1-17 | Backlog | Voluntary unpublish and later republication without ending subscription. |
@@ -190,7 +190,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-14 | In progress | R1-08, R1-09 | Assistant implemented public browsing of five preliminary synthetic examples on 18 December 2026. Focused Django checks and tests cover public listing, examples and missing routes; local browser rendering was inspected. Template selection and usable profile rendering remain open; see [setup](../webapp/README.md). No independent agent review performed. |
 | D-15 | In progress | R1-09, R1-10 | Economy text validation is used by a temporary preview; saved profiles, administrator-configurable fields, sections, presets and media remain open. No independent agent review performed. |
 | D-16 | In progress | R1-11, R1-12 | Temporary unsaved live preview and mobile Edit/Preview controls added 18 December 2026. A saved editor, autosave, manual save and failure recovery remain open. No independent agent review performed. |
-| D-17 | In progress | R1-13, R1-14 | Internal one-draft-per-account database constraint and revision-checked writes added on 18 December 2026. Customer access, published-profile links, retention, reminders and template switching remain open. No independent agent review performed. |
+| D-17 | In progress | R1-13, R1-14 | Internal one-draft constraint and revision-checked writes implemented. Same-category switching works in the unsaved preview; saved-profile and cross-category switching, customer access, retention and reminders remain open. No independent agent review performed. |
 | D-18 | In progress | R1-15 to R1-17 | Address syntax and initial reserved-name validation implemented and tested locally on 18 December 2026. Availability, atomic reservation, publication and unpublishing remain open. No independent agent review performed. |
 | D-19 | Backlog | R1-18 | Implement contact form submission, privacy disclosure, notifications, owner-only inbox and reply flow. |
 | D-20 | Backlog | R1-18 | Implement contact-request retention, spam controls and failed-save recovery. |

@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block title %}Profile address format - abouts.me{% endblock %}
+{% block content %}
+<h1>Check a profile address format</h1>
+<p class="notice">This checks format and some reserved names only. It does not check availability or reserve an address.</p>
+<form method="post">
+  {% csrf_token %}
+  <p><label for="id_name">Profile address name</label></p>
+  <p id="address-hint">Use 5 to 100 letters, numbers or hyphens. Do not start or end with a hyphen. Uppercase letters become lowercase.</p>
+  {% if form.name.errors %}
+  <div id="address-error" role="alert">
+    {% for error in form.name.errors %}<p>{{ error }}</p>{% endfor %}
+  </div>
+  {% endif %}
+  <input id="id_name" name="name" type="text" value="{{ form.name.value|default_if_none:'' }}"
+         aria-describedby="address-hint{% if form.name.errors %} address-error{% endif %}"
+         {% if form.name.errors %}aria-invalid="true"{% endif %} required>
+  <p><button type="submit">Check format</button></p>
+</form>
+{% if checked_name %}
+<p role="status">The format of <strong>{{ checked_name }}</strong> is valid. Availability has not been checked.</p>
+{% endif %}
+{% endblock %}

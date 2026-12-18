@@ -24,6 +24,10 @@ microservices or speculative data models are introduced here.
   debug mode are not production deployment mechanisms.
 - The initial page explicitly states that profile creation is unavailable. It
   does not expose customer data, collect inputs, make payments or call providers.
+- The public address-format checker validates syntax and an initial reserved-name
+  list without storing or reserving names. It does not establish availability.
+  Final reservation must be atomic, consider existing sample-site routes, and
+  be rechecked at publication; the full reserved-name policy remains open.
 - Authentication, persistent user data, production settings, operational health
   checks, observability and deployment need separate designs and verification.
 

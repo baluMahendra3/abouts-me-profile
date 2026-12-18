@@ -53,7 +53,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 | R1-13 | Backlog | One unpublished draft per account, including edits to published profiles; three-month review, reminders, extension and last-published preservation. |
 | R1-14 | Backlog | Template switching and compatible-content preservation; prevent changes when limits are exceeded. |
 | R1-15 | Backlog | Free draft/preview; paid or eligible zero-cost publication; published edits require preview and republish. |
-| R1-16 | Backlog | Address format, reservations, availability checks, publication reservation, change warning and retained expired address. |
+| R1-16 | In progress | Public format and initial reserved-name checker added 18 December 2026; it does not check availability or reserve names. Atomic reservation, change warning and expired-address retention remain open. |
 | R1-17 | Backlog | Voluntary unpublish and later republication without ending subscription. |
 | R1-18 | Backlog | Owner-controlled contact form, visitor disclosure/confirmation, private owner inbox, notifications, replies, retention, spam and save-failure handling. [Contact form](business-context.md#profile-contact-form) |
 | R1-19 | Backlog | Editable SEO metadata, indexing/removal requests and social previews without promising search-engine behavior. [Search](business-context.md#search-and-sharing) |
@@ -191,7 +191,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-15 | In progress | R1-09, R1-10 | Assistant added internal Economy content validation on 18 December 2026; tests cover incomplete/complete modes, required fields and length boundaries. Not connected to a UI or storage; administrator-configurable fields, sections, presets and media remain open. No independent agent review performed. |
 | D-16 | Backlog | R1-11, R1-12 | Implement mobile and desktop editing, preview, autosave, manual save and failed-save recovery. |
 | D-17 | Backlog | R1-13, R1-14 | Implement draft limit, retention review/reminders and template switching with compatible-content preservation. |
-| D-18 | Backlog | R1-15 to R1-17 | Implement publication, draft changes, address validation/reservation and voluntary unpublishing. |
+| D-18 | In progress | R1-15 to R1-17 | Address syntax and initial reserved-name validation implemented and tested locally on 18 December 2026. Availability, atomic reservation, publication and unpublishing remain open. No independent agent review performed. |
 | D-19 | Backlog | R1-18 | Implement contact form submission, privacy disclosure, notifications, owner-only inbox and reply flow. |
 | D-20 | Backlog | R1-18 | Implement contact-request retention, spam controls and failed-save recovery. |
 | D-21 | Backlog | R1-19 | Implement editable search metadata, indexing/removal requests and social previews. |

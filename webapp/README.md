@@ -7,6 +7,8 @@ synthetic content; choosing a template, accounts, profile creation, payments,
 production deployment and other launch features are not implemented.
 An internal form validates initial Economy profile text rules for future
 builder work; it is not connected to a page, storage or publication.
+The address-format checker normalizes case and checks basic name rules and
+reserved names. It cannot check availability or reserve an address.
 
 ## Local setup (PowerShell)
 

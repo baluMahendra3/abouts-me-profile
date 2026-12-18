@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
@@ -12,12 +13,16 @@ from django.db import (
     transaction,
 )
 from django.db.models import F
+from django.db.models.query import QuerySet
 from django.test import TestCase, TransactionTestCase
 
 from core import drafts as draft_service
+from core import draft_reviews as review_service
+from core.draft_reviews import DraftReviewConflict, extend_draft_review, review_at
 from core.drafts import (
     DraftWriteConflict,
     create_draft,
+    open_or_create_draft,
     save_draft,
     select_draft_sections,
     switch_draft_template,
@@ -274,6 +279,21 @@ class DraftConcurrencyTests(TransactionTestCase):
         }
         self.draft = create_draft(owner=self.owner, content=self.content)
 
+    def run_in_parallel(self, first, second, conflict=DraftWriteConflict):
+        def run(action):
+            close_old_connections()
+            try:
+                try:
+                    return "success", action()
+                except conflict:
+                    return "conflict", None
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(run, action) for action in (first, second)]
+            return [future.result(timeout=30) for future in futures]
+
     def run_competing_writes(self, first, second):
         barrier = Barrier(2)
         read_draft = draft_service._draft_at_revision
@@ -283,20 +303,8 @@ class DraftConcurrencyTests(TransactionTestCase):
             barrier.wait(timeout=10)
             return draft
 
-        def run(action):
-            close_old_connections()
-            try:
-                try:
-                    return "success", action()
-                except DraftWriteConflict:
-                    return "conflict", None
-            finally:
-                connections["default"].close()
-
         with patch("core.drafts._draft_at_revision", side_effect=synchronized_read):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                futures = [pool.submit(run, action) for action in (first, second)]
-                return [future.result(timeout=30) for future in futures]
+            return self.run_in_parallel(first, second)
 
     def test_competing_section_changes_do_not_overwrite_each_other(self):
         results = self.run_competing_writes(
@@ -331,3 +339,64 @@ class DraftConcurrencyTests(TransactionTestCase):
             (("Updated", []), ("Synthetic example", ["about"])),
         )
         self.assertEqual(self.draft.content["custom_text"], "Preserve this")
+
+    def test_concurrent_open_or_create_returns_one_unmodified_draft(self):
+        owner = Account.objects.create()
+        barrier = Barrier(2)
+        create = QuerySet.create
+
+        def synchronized_create(queryset, **kwargs):
+            if queryset.model is Draft:
+                barrier.wait(timeout=10)
+            return create(queryset, **kwargs)
+
+        def open_draft(title):
+            draft, created = open_or_create_draft(
+                owner=owner, content={"profile_type": "general", "title": title}
+            )
+            return draft.pk, created, draft.content["title"]
+
+        with patch.object(QuerySet, "create", new=synchronized_create):
+            results = self.run_in_parallel(
+                lambda: open_draft("First example"), lambda: open_draft("Second example")
+            )
+        self.assertEqual([status for status, _ in results], ["success", "success"])
+        first, second = [value for _, value in results]
+        if first is None or second is None:
+            self.fail("Both concurrent calls must return a draft.")
+        self.assertEqual(first[0], second[0])
+        self.assertCountEqual([first[1], second[1]], [True, False])
+        self.assertEqual(first[2], second[2])
+        stored = Draft.objects.get(owner=owner)
+        self.assertEqual(stored.content["title"], first[2])
+        self.assertEqual(Draft.objects.filter(owner=owner).count(), 1)
+
+    def test_concurrent_review_extensions_do_not_overwrite_each_other(self):
+        original_due = review_at(self.draft)
+        first_due = original_due + timedelta(days=1)
+        second_due = original_due + timedelta(days=2)
+        barrier = Barrier(2)
+        current_review_at = review_service.review_at
+
+        def synchronized_review_at(draft):
+            due = current_review_at(draft)
+            barrier.wait(timeout=10)
+            return due
+
+        with patch("core.draft_reviews.review_at", side_effect=synchronized_review_at):
+            results = self.run_in_parallel(
+                lambda: extend_draft_review(
+                    draft_id=self.draft.pk, expected_review_at=original_due,
+                    new_review_at=first_due,
+                ),
+                lambda: extend_draft_review(
+                    draft_id=self.draft.pk, expected_review_at=original_due,
+                    new_review_at=second_due,
+                ),
+                conflict=DraftReviewConflict,
+            )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertIn(self.draft.review_due_at, (first_due, second_due))
+        self.assertEqual(self.draft.revision, 0)
+        self.assertEqual(self.draft.content, self.content)

@@ -6,7 +6,7 @@ Snapshot: 18 December 2026. Source of business rules and full details: [business
 
 - **Backlog**: pending or status unknown; not proof that no work exists. **Ready**: prerequisites for starting are met. **In progress**: evidence of active work. **Testing**: verification is underway. **Blocked**: a specific dependency prevents progress. **Done**: acceptance criteria and applicable checks have evidence.
 - Unless an item says otherwise, it is **Backlog** with no verified platform implementation or test evidence in this snapshot. No individual implementer, completion date, or test result is assumed. Items are grouped for readability and must be split into smaller traceable work when execution starts.
-- Scope checked: business context, tracked repository file list and recent local commits; GitHub issue lookup failed because the repository could not be resolved with the available access. Remote issues and pull requests were not verified. The doctor profile is a sample, not proof the profile platform exists.
+- Scope checked: business context, tracked repository file list and recent local commits. A paginated GitHub REST issue lookup on 18 December 2026 returned no issues; project boards and pull requests were not verified. The doctor profile is a sample, not proof the profile platform exists.
 - Each update should identify the item ID, date, status, evidence or test result, blocker if any, and next action. Link relevant code, tests, design, or issue; use **not verified** when evidence is unavailable. The owner and technical team, not this tracker, approve release.
 - The owner prefers all five agents on each request. Record actual participation by Business, Architect, Developer, Tester and Progress agents, including unavailable or unperformed reviews; their invocation depends on runtime and applicable constraints. A reviewer's role perspective is not an independent agent review.
 
@@ -16,7 +16,7 @@ Snapshot: 18 December 2026. Source of business rules and full details: [business
 | --- | --- | --- |
 | P-01 | Done | Business context and four role definitions are tracked in the repository at commit `7dca2f3`. This documents planning, not platform delivery. |
 | P-02 | Done | Progress Agent and tracker baseline were published in commits `aa45528` and `aef63fb`; later updates continue as work progresses. |
-| P-03 | Blocked | Shared GitHub backlog discovery: repository lookup failed with available access; verify repository access before reconciling issues or creating a board. |
+| P-03 | In progress | Paginated GitHub REST lookup on 18 December 2026 returned no issues. Board discovery and authenticated write access remain unverified; reconcile the local tracker before creating shared work. |
 | P-04 | In progress | [Feasibility assessment](architecture-feasibility.md#8-budget-feasibility-framework) drafted 18 December 2026 by Architect Agent; actual team capacity, supplier quotes, total cost and launch feasibility remain unverified. Next: obtain inputs and calculate scenarios. |
 | P-05 | In progress | [Initial architecture](architecture-feasibility.md) drafted by Architect Agent. On 18 December 2026 the owner selected Django and PostgreSQL for starting development; see [foundation decision](foundation-architecture.md). Technical-team review, provider verification and release approval remain open. |
 | P-06 | Backlog | Verify Razorpay merchant eligibility, INR and international coverage, payment methods, recurring authorization, and safe monitoring. |
@@ -170,7 +170,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | ID | Status | Parent / prerequisite | Small task and completion evidence |
 | --- | --- | --- | --- |
 | D-01 | In progress | A-04, A-05 | Assistant created the separate [application foundation](../webapp/README.md) on 18 December 2026 without changing the existing sample files; local checks pass. Technical review and PostgreSQL connectivity verification remain open. |
-| D-02 | In progress | A-14 | [GitHub Actions workflow](../.github/workflows/django-tests.yml) added for Python 3.12 checks and tests on 18 December 2026; remote run verification and dependency locking remain open. Local suite previously passed 20 tests. |
+| D-02 | In progress | A-14 | [GitHub Actions workflow](../.github/workflows/django-tests.yml) passed for commit `37e0d24` on 18 December 2026: [run 50311079599](https://github.com/baluMahendra3/abouts-me-profile/actions/runs/50311079599). The local suite passed 25 tests; dependency locking remains open. |
 | D-03 | In progress | A-10, A-14 | Local settings require an environment-provided secret. Production secrets and environment separation remain undesigned and unverified. |
 | D-04 | Backlog | A-06 | Implement initial persistence and safe schema migration mechanism. |
 | D-05 | Backlog | A-05, A-09 | Establish shared accessible UI navigation, form validation, loading and error patterns. |
@@ -239,9 +239,9 @@ Execute only in an authorized isolated environment with synthetic data and provi
 | T-01 | Backlog | P-08, A-13 | Prepare requirement-to-scenario matrix covering normal, boundary, denied and failure paths; flag missing acceptance criteria. |
 | T-02 | Backlog | D-02, T-01 | Prepare isolated test environments, accounts and synthetic data; record external dependencies and simulation limits. |
 | T-03 | Backlog | D-07 to D-13 | Run automated and manual authentication, factor, identity-linking, recovery, authorization and privacy checks. |
-| T-04 | Backlog | D-14 to D-17 | Test all five templates, category fields, section/media limits, mobile preview, switching and preservation. |
+| T-04 | In progress | D-14 to D-17 | Assistant tested five example links and temporary text previews, including input limits and mobile browser rendering. Saved templates, section/media limits, switching, preservation and independent accessibility review remain unverified. |
 | T-05 | Backlog | D-16, D-17 | Test autosave/manual save, interrupted or failed save, draft limit, review and reminders without data loss. |
-| T-06 | Backlog | D-18, D-21 | Test address conflicts and format, publication, draft edits, voluntary unpublishing, metadata and search requests. |
+| T-06 | In progress | D-18, D-21 | Assistant tested address-format boundaries and reserved examples locally; actual availability/conflicts, publication, draft edits, unpublishing, metadata and search requests remain unverified. |
 | T-07 | Backlog | D-19, D-20 | Test contact submission, owner-only access, notifications, replies, retention, spam and save failure. |
 | T-08 | Backlog | D-22, D-23 | Test pricing, taxes, price-lock boundaries, coupon eligibility and free activation/renewal authorization. |
 | T-09 | Backlog | D-24, D-25 | Test provider success, failure, pending and unknown states, concurrent attempts, repeated events, retries and duplicate charges in test facilities. |

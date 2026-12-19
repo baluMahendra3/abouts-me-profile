@@ -35,7 +35,8 @@ microservices or speculative data models are introduced here.
   name, but it does not authorize or publish a profile or prove that its
   caller's transaction does so. It must not be used for real reservations until
   the complete publication flow, route conflicts, reserved-name policy and
-  PostgreSQL concurrency behavior are verified. An internal change operation
+  PostgreSQL behavior in the target environment are verified. An isolated
+  PostgreSQL CI suite has passed; this does not verify production. An internal change operation
   requires the expected current name and explicit release confirmation; it
   releases the old name only on transaction commit. It has no customer warning,
   publication-state checks or search-index updates, and retries must recheck

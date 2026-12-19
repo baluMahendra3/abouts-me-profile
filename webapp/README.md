@@ -111,7 +111,7 @@ Separate internal address storage supports a point-in-time availability check
 and transaction-bound reservation and confirmed address changes for synthetic
 profiles. It is not connected to the public checker or publication and does not
 authorize access. Customer warnings, publication-state checks, route conflicts,
-retention and PostgreSQL concurrency remain open; do not use it for real
+retention and production PostgreSQL verification remain open; do not use it for real
 reservations.
 
 ## Local setup (PowerShell)

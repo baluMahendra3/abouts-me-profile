@@ -182,7 +182,8 @@ microservices or speculative data models are introduced here.
   would discard ticket or notification data and requires a backup and appropriate approval.
 - Internal contact-request records support synthetic visitor name, email and
   message storage, operation-ID retries and revision-checked read/unread state.
-  Owner-scoped lookup does not grant access merely for staff status. Creating a
+  Owner-scoped lookup and bounded inbox listings do not grant access merely for
+  staff status. List summaries omit the visitor's email and message. Creating a
   request atomically queues undelivered owner-notification and visitor-
   confirmation events. A caller-supplied disclosure acknowledgement is not proof
   that an approved privacy notice was shown. There is no public submission,

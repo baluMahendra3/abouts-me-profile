@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
@@ -6,11 +8,36 @@ from django.db.models import F
 from django.utils import timezone
 
 from core.models import Account, ContactRequest, ContactRequestEvent, Profile
+from core.pagination import before_created_at
 from identity.email_verification import normalize_email
+
+
+CONTACT_PAGE_SIZE = 50
 
 
 class ContactConflict(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class ContactListCursor:
+    created_at: datetime
+    request_id: UUID
+
+
+@dataclass(frozen=True)
+class ContactSummary:
+    request_id: UUID
+    profile_id: UUID
+    visitor_name: str
+    is_read: bool
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ContactListPage:
+    requests: tuple[ContactSummary, ...]
+    next_cursor: ContactListCursor | None
 
 
 def _owner_id(owner: Account) -> UUID:
@@ -74,6 +101,38 @@ def get_owned_contact_request(*, owner: Account, request_id: UUID) -> ContactReq
     if contact is None:
         raise ContactConflict("Contact request is unavailable or has changed.")
     return contact
+
+
+def list_owned_contact_requests(
+    *, owner: Account, profile_id: UUID | None = None, before: ContactListCursor | None = None
+) -> ContactListPage:
+    """List owner-scoped synthetic requests; callers must authenticate the owner."""
+    owner_id = _owner_id(owner)
+    if not Account.objects.filter(pk=owner_id).exists():
+        raise ContactConflict("Contact request is unavailable or has changed.")
+    contacts = ContactRequest.objects.filter(profile__owner_id=owner_id)
+    if profile_id is not None:
+        if not isinstance(profile_id, UUID) or not Profile.objects.filter(
+            pk=profile_id, owner_id=owner_id
+        ).exists():
+            raise ContactConflict("Contact request is unavailable or has changed.")
+        contacts = contacts.filter(profile_id=profile_id)
+    if before is not None:
+        if not isinstance(before, ContactListCursor):
+            raise ValueError("Contact cursor must have a timezone-aware date and UUID.")
+        contacts = contacts.filter(before_created_at(before.created_at, before.request_id))
+    rows = list(
+        contacts.order_by("-created_at", "-id")
+        .values_list("id", "profile_id", "visitor_name", "is_read", "created_at")[
+            :CONTACT_PAGE_SIZE + 1
+        ]
+    )
+    summaries = tuple(ContactSummary(*row) for row in rows[:CONTACT_PAGE_SIZE])
+    next_cursor = (
+        ContactListCursor(created_at=summaries[-1].created_at, request_id=summaries[-1].request_id)
+        if len(rows) > CONTACT_PAGE_SIZE else None
+    )
+    return ContactListPage(requests=summaries, next_cursor=next_cursor)
 
 
 def set_contact_read_state(

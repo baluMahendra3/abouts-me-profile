@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
@@ -7,11 +8,14 @@ from uuid import uuid4
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, close_old_connections, connection, connections
 from django.test import TestCase, TransactionTestCase
+from django.utils import timezone
 
 from core.contact_requests import (
     ContactConflict,
+    ContactListCursor,
     create_contact_request,
     get_owned_contact_request,
+    list_owned_contact_requests,
     set_contact_read_state,
 )
 from core.models import Account, ContactRequest, ContactRequestEvent, Profile
@@ -96,6 +100,7 @@ class ContactRequestTests(TestCase):
         staff_account = Account.objects.create(user=staff_user)
         with self.assertRaises(ContactConflict):
             get_owned_contact_request(owner=staff_account, request_id=request.pk)
+        self.assertEqual(list_owned_contact_requests(owner=staff_account).requests, ())
 
     def test_event_failure_rolls_back_contact_request(self):
         with patch.object(ContactRequestEvent.objects, "bulk_create", side_effect=DatabaseError("synthetic")):
@@ -132,6 +137,60 @@ class ContactRequestTests(TestCase):
                 )
         request.refresh_from_db()
         self.assertEqual((request.is_read, request.revision), (False, 0))
+
+    def test_owner_inbox_pages_are_private_and_stable_with_equal_timestamps(self):
+        requests = [
+            ContactRequest(
+                profile=self.profile, operation_id=uuid4(), visitor_name="Synthetic visitor",
+                visitor_email="synthetic@example.com", message="Synthetic request",
+            )
+            for _ in range(52)
+        ]
+        ContactRequest.objects.bulk_create(requests)
+        instant = timezone.now()
+        ContactRequest.objects.filter(profile=self.profile).update(created_at=instant)
+        other_owner = Account.objects.create()
+        other_profile = Profile.objects.create(owner=other_owner)
+        ContactRequest.objects.create(
+            profile=other_profile, operation_id=uuid4(), visitor_name="Other visitor",
+            visitor_email="other@example.com", message="Private",
+        )
+        first = list_owned_contact_requests(owner=self.owner)
+        self.assertEqual(len(first.requests), 50)
+        self.assertIsNotNone(first.next_cursor)
+        second = list_owned_contact_requests(owner=self.owner, before=first.next_cursor)
+        self.assertEqual(len(second.requests), 2)
+        self.assertIsNone(second.next_cursor)
+        self.assertEqual(
+            {item.request_id for item in first.requests + second.requests},
+            {request.pk for request in requests},
+        )
+        self.assertFalse(hasattr(first.requests[0], "visitor_email"))
+        self.assertFalse(hasattr(first.requests[0], "message"))
+
+    def test_owner_inbox_rejects_other_profiles_and_invalid_cursors(self):
+        with self.assertRaises(ContactConflict):
+            list_owned_contact_requests(owner=Account(pk=None))
+        with self.assertRaises(ContactConflict):
+            list_owned_contact_requests(owner=Account(pk=uuid4()))
+        with self.assertRaises(ContactConflict):
+            list_owned_contact_requests(owner=self.owner, profile_id=uuid4())
+        with self.assertRaises(ValueError):
+            list_owned_contact_requests(
+                owner=self.owner, before=ContactListCursor(datetime(2024, 1, 1), uuid4())
+            )
+
+    def test_owner_can_filter_inbox_to_a_single_owned_profile(self):
+        request, _ = self.create()
+        second = Profile.objects.create(owner=self.owner)
+        create_contact_request(
+            owner=self.owner, profile_id=second.pk, operation_id=uuid4(), **self.values
+        )
+        page = list_owned_contact_requests(owner=self.owner, profile_id=self.profile.pk)
+        self.assertEqual([item.request_id for item in page.requests], [request.pk])
+        other_profile = Profile.objects.create(owner=Account.objects.create())
+        with self.assertRaises(ContactConflict):
+            list_owned_contact_requests(owner=self.owner, profile_id=other_profile.pk)
 
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")

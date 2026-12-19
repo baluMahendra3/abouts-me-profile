@@ -4,10 +4,11 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F
 from django.utils import timezone
 
 from core.models import Account, Profile, SupportTicket, TicketNotification
+from core.pagination import before_created_at
 from identity.email_verification import normalize_email
 
 
@@ -149,17 +150,9 @@ def list_owned_tickets(*, owner: Account, before: TicketListCursor | None = None
         raise TicketConflict("Ticket account is unavailable.")
     tickets = SupportTicket.objects.filter(owner_id=owner_id)
     if before is not None:
-        if (
-            not isinstance(before, TicketListCursor)
-            or not isinstance(before.created_at, datetime)
-            or timezone.is_naive(before.created_at)
-            or not isinstance(before.ticket_id, UUID)
-        ):
+        if not isinstance(before, TicketListCursor):
             raise ValueError("Ticket cursor must have a timezone-aware date and UUID.")
-        tickets = tickets.filter(
-            Q(created_at__lt=before.created_at)
-            | Q(created_at=before.created_at, pk__lt=before.ticket_id)
-        )
+        tickets = tickets.filter(before_created_at(before.created_at, before.ticket_id))
     rows = list(
         tickets.order_by("-created_at", "-id")
         .values_list("id", "category", "status", "priority", "created_at", "updated_at")[

@@ -75,3 +75,21 @@ jobs:
         run: python manage.py check
       - name: Run application tests on PostgreSQL
         run: python manage.py test core -v 2
+      - name: Diagnose draft tests
+        if: failure()
+        run: python manage.py test core.test_drafts -v 1
+      - name: Diagnose snapshot tests
+        if: failure()
+        run: python manage.py test core.test_profile_snapshots -v 1
+      - name: Diagnose address reservation tests
+        if: failure()
+        run: python manage.py test core.test_address_reservations -v 1
+      - name: Diagnose availability tests
+        if: failure()
+        run: python manage.py test core.test_availability -v 1
+      - name: Diagnose support ticket tests
+        if: failure()
+        run: python manage.py test core.test_support_tickets -v 1
+      - name: Diagnose pricing tests
+        if: failure()
+        run: python manage.py test core.test_pricing core.test_coupon_calculation -v 1

@@ -157,7 +157,9 @@ or the current release-development branch and pull requests targeting `main`,
 and can be started manually. It configures
 Windows/SQLite and Linux/PostgreSQL 16 jobs with Python 3.12 and synthetic
 test credentials. The PostgreSQL job uses an isolated service container; it
-does not deploy or connect to an external database. Check the latest workflow
+does not deploy or connect to an external database. If the PostgreSQL suite
+fails, selected test modules rerun as separately named diagnostic steps.
+Check the latest workflow
 run for actual results. Runner usage may be subject to repository billing
 limits. Python 3.12 dependencies are version-pinned but not hash-verified;
 review security updates and retest both CI environments before changing them.

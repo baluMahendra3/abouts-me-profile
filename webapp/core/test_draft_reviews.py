@@ -14,6 +14,7 @@ from django.utils import timezone as django_timezone
 from core.draft_reviews import (
     DraftReviewConflict,
     DraftReviewReminderNotDue,
+    drafts_due_for_reminder,
     drafts_due_for_review,
     extend_draft_review,
     initial_review_at,
@@ -191,6 +192,21 @@ class DraftReviewTests(TestCase):
         self.assertFalse(review_reminder_is_current(reminder_id=event.pk, at=due))
         with self.assertRaises(DraftReviewReminderNotDue):
             queue_review_reminder(draft_id=draft.pk, expected_review_at=due, at=due)
+
+    def test_reminder_candidates_respect_both_window_boundaries(self):
+        now = utc(2024, 3, 25)
+        expected = self.make_draft(utc(2024, 1, 1))
+        due_now = self.make_draft(utc(2024, 1, 2))
+        later = self.make_draft(utc(2024, 1, 3))
+        legacy = self.make_draft(utc(2024, 1, 1))
+        Draft.objects.filter(pk=expected.pk).update(review_due_at=now + timedelta(days=7))
+        Draft.objects.filter(pk=due_now.pk).update(review_due_at=now)
+        Draft.objects.filter(pk=later.pk).update(review_due_at=now + timedelta(days=7, seconds=1))
+        self.assertEqual(
+            {draft.pk for draft in drafts_due_for_reminder(at=now)}, {expected.pk, legacy.pk}
+        )
+        with self.assertRaises(ValueError):
+            list(drafts_due_for_reminder(at=datetime(2024, 3, 25)))
 
     def test_extension_makes_old_reminder_stale_and_allows_a_new_one(self):
         draft = self.make_draft(utc(2024, 1, 1))

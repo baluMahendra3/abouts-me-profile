@@ -178,8 +178,10 @@ microservices or speculative data models are introduced here.
   An unset extension derives the date from the existing creation timestamp, so
   no draft data needs backfilling. Confirm these time rules with the owner before
   customer use. Review candidates can become stale and must be rechecked before
-  an authorized action. An internal reminder event may be queued once per
-  review date between seven days before review and the review time; it does not
+  an authorized action. Internal candidate discovery and reminder events cover
+  the interval between seven days before review and the review time; an event
+  may be queued once per review date. Candidate discovery can scan older due
+  drafts and needs scaling review before production. It does not
   send email or SMS, and a late queue is not evidence of a seven-day delivery.
   A point-in-time check detects an extended or expired review date but cannot
   guarantee that the date won't change before delivery. Staff authorization,

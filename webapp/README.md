@@ -81,9 +81,9 @@ A separate internal review helper identifies drafts due for review and stores
 later review-date extensions without deleting content. It assumes three calendar
 months in UTC, clamping dates at month end; this assumption requires approval
 before real customer use. No administrator interface, reminder delivery,
-authorization or audit trail is implemented. Internal reminder events can be
-queued during the seven-day window and checked for stale review dates; they
-do not send notifications or guarantee delivery seven days before review.
+authorization or audit trail is implemented. Internal reminder candidates and
+events cover the seven-day window and can be checked for stale review dates;
+they do not send notifications or guarantee delivery seven days before review.
 A custom Django user model and optional account link are internal groundwork;
 no login, signup, session or MFA flow is available.
 Internal password provisioning creates inactive identities with Django password

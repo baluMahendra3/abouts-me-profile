@@ -64,6 +64,14 @@ def drafts_due_for_review(*, at: datetime | None = None) -> Iterator[Draft]:
             yield draft
 
 
+def drafts_due_for_reminder(*, at: datetime | None = None) -> Iterator[Draft]:
+    """Return reminder candidates only; queued or stale candidates still need checking."""
+    current_time = _utc(timezone.now() if at is None else at)
+    for draft in drafts_due_for_review(at=current_time + timedelta(days=7)):
+        if review_at(draft) > current_time:
+            yield draft
+
+
 def queue_review_reminder(
     *, draft_id: UUID, expected_review_at: datetime, at: datetime | None = None
 ) -> tuple[DraftReviewReminder, bool]:

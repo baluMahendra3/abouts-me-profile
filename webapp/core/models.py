@@ -84,6 +84,33 @@ class EconomyPrice(models.Model):
     recorded_at = models.DateTimeField(auto_now_add=True)
 
 
+class Coupon(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    usage_limit = models.PositiveBigIntegerField(null=True, blank=True)
+    all_customers = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class CouponEligibleAccount(models.Model):
+    coupon = models.ForeignKey(Coupon, on_delete=models.PROTECT, related_name="eligible_accounts")
+    account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="eligible_coupons")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["coupon", "account"], name="coupon_eligible_account_uq")
+        ]
+
+
+class CouponReservation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    coupon = models.ForeignKey(Coupon, on_delete=models.PROTECT, related_name="reservations")
+    owner = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="coupon_reservations")
+    profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="coupon_reservations")
+    operation_id = models.UUIDField(unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class JourneyCheck(models.Model):
     journey = models.CharField(max_length=64)
     scheduled_at = models.DateTimeField()

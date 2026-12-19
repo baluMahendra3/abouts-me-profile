@@ -98,6 +98,18 @@ microservices or speculative data models are introduced here.
   tax, other fees or payment authorization.
   Atomic coupon use, checkout, publication and provider integration are not
   implemented; do not use this calculation for customer charges.
+- Internal coupon capacity records and transaction-bound reservation operations
+  support expiry, usage limits and all-customer or selected-account eligibility.
+  Reservation writers lock the profile and then the coupon before counting
+  existing reservations; future writers must follow a compatible lock order.
+  Retrying an operation returns its original reservation even if the
+  coupon is now expired, which is not a new eligibility or payment decision.
+  Every reservation continues to count: consumption, release, abandonment
+  recovery, coupon codes, discount configuration, authorized administration,
+  payment reconciliation and audit are not implemented. Direct database writes
+  can bypass these service safeguards. This foundation has no public route and
+  must not be used for real coupons. Rolling back its migration would discard
+  records and requires a backup and appropriate approval.
 - Internal Economy price records store amounts in paise with effective times.
   A migration seeds the initial INR 999 annual profile price, and a lookup
   selects the latest record effective at a supplied timezone-aware instant.

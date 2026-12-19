@@ -1,0 +1,77 @@
+from uuid import UUID
+
+from django.db import transaction
+from django.utils import timezone
+
+from core.coupon_calculation import validate_coupon_eligibility
+from core.models import Account, Coupon, CouponEligibleAccount, CouponReservation, Profile
+
+
+class CouponConflict(Exception):
+    pass
+
+
+def _matching_reservation(
+    reservation: CouponReservation, *, coupon_id: UUID, owner_id: UUID, profile_id: UUID
+) -> CouponReservation:
+    if (
+        reservation.coupon_id != coupon_id
+        or reservation.owner_id != owner_id
+        or reservation.profile_id != profile_id
+    ):
+        raise CouponConflict("Coupon reservation is unavailable or has changed.")
+    return reservation
+
+
+def reserve_coupon_use(
+    *, coupon_id: UUID, owner: Account, profile_id: UUID, operation_id: UUID
+) -> tuple[CouponReservation, bool]:
+    """Reserve synthetic capacity only; this does not charge, consume or activate."""
+    if not isinstance(operation_id, UUID):
+        raise ValueError("Operation ID must be a UUID.")
+    if (
+        not isinstance(coupon_id, UUID)
+        or not isinstance(profile_id, UUID)
+        or not isinstance(owner, Account)
+        or not isinstance(owner.pk, UUID)
+    ):
+        raise CouponConflict("Coupon reservation is unavailable or has changed.")
+    owner_id = owner.pk
+    with transaction.atomic():
+        profile = (
+            Profile.objects.select_for_update()
+            .filter(pk=profile_id, owner_id=owner_id)
+            .first()
+        )
+        coupon = Coupon.objects.select_for_update().filter(pk=coupon_id).first()
+        if profile is None or coupon is None:
+            raise CouponConflict("Coupon reservation is unavailable or has changed.")
+        existing = CouponReservation.objects.filter(operation_id=operation_id).first()
+        if existing is not None:
+            return _matching_reservation(
+                existing, coupon_id=coupon.pk, owner_id=owner_id, profile_id=profile.pk
+            ), False
+        eligible_accounts = None
+        if not coupon.all_customers:
+            eligible_accounts = (
+                (owner_id,)
+                if CouponEligibleAccount.objects.filter(coupon=coupon, account_id=owner_id).exists()
+                else ()
+            )
+        validate_coupon_eligibility(
+            at=timezone.now(),
+            expires_at=coupon.expires_at,
+            usage_count=CouponReservation.objects.filter(coupon=coupon).count(),
+            usage_limit=coupon.usage_limit,
+            account_id=owner_id,
+            eligible_accounts=eligible_accounts,
+        )
+        reservation, created = CouponReservation.objects.get_or_create(
+            operation_id=operation_id,
+            defaults={"coupon": coupon, "owner": owner, "profile": profile},
+        )
+        if not created:
+            _matching_reservation(
+                reservation, coupon_id=coupon.pk, owner_id=owner_id, profile_id=profile.pk
+            )
+        return reservation, created

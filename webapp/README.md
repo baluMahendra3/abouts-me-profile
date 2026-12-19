@@ -49,6 +49,11 @@ for percentage discounts. A separate precheck evaluates supplied expiry, usage
 and account eligibility facts; it does not reserve coupon uses or verify those
 facts. The exclusive expiry boundary needs confirmation. Tax, other fees,
 payment and publication are not checked; do not use this for customer charges.
+An internal synthetic coupon-capacity reservation serializes usage-limit checks
+and supports selected-account eligibility. Reservations never automatically
+release or become consumed; retries are not fresh eligibility decisions. Coupon
+codes, discount configuration, payment reconciliation and administration are
+not implemented. Do not use this foundation for real coupons.
 Internal Economy price records have effective times and start with INR 999 per
 year. No authorized price management, audit, price lock, tax or checkout exists;
 these records must not be used for customer charges.

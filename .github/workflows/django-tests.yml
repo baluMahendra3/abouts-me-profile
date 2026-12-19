@@ -108,3 +108,9 @@ jobs:
       - name: Diagnose pricing tests
         if: failure()
         run: python manage.py test core.test_pricing core.test_coupon_calculation core.test_coupon_reservations core.test_checkout_quotes -v 1
+      - name: Diagnose quote validation cases
+        if: failure()
+        run: python manage.py test core.test_checkout_quotes.InternalPriceQuoteTests -v 1
+      - name: Diagnose quote concurrency cases
+        if: failure()
+        run: python manage.py test core.test_checkout_quotes.InternalPriceQuoteConcurrencyTests -v 1

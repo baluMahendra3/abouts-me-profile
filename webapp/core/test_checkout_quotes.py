@@ -121,6 +121,11 @@ class InternalPriceQuoteTests(TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class InternalPriceQuoteConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        EconomyPrice.objects.create(
+            amount_paise=99900, effective_at=timezone.now() - timedelta(days=1)
+        )
+
     def test_concurrent_retries_create_one_quote(self):
         owner = Account.objects.create()
         profile = Profile.objects.create(owner=owner)

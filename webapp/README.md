@@ -90,9 +90,11 @@ An internal support-hours helper treats two business days as 18 staffed hours
 and requires a supplied holiday calendar. This interpretation and the calendar
 need confirmation; it is not connected to customer response targets.
 Internal contact-request storage supports synthetic requests, owner-scoped
-lookup, bounded inbox listings, read/unread changes and undelivered notification events. It has no
-public form, verified disclosure, publication/opt-in gate, authenticated inbox,
-delivery, replies, abuse controls or retention; use synthetic data only.
+lookup, bounded inbox listings, read/unread changes and undelivered notification
+events. A revision-checked owner setting defaults the form off and preserves
+saved requests when disabled. It has no public form, verified disclosure,
+publication check, authenticated inbox, delivery, replies, abuse controls or
+retention; use synthetic data only.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or
 check contact verification, MFA or payment.

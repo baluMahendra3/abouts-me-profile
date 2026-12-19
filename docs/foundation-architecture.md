@@ -185,13 +185,15 @@ microservices or speculative data models are introduced here.
   Owner-scoped lookup and bounded inbox listings do not grant access merely for
   staff status. List summaries omit the visitor's email and message. Creating a
   request atomically queues undelivered owner-notification and visitor-
-  confirmation events. A caller-supplied disclosure acknowledgement is not proof
-  that an approved privacy notice was shown. There is no public submission,
-  publication or owner opt-in check, authenticated inbox, reply, delivery,
+  confirmation events. An owner-scoped revision-checked form setting defaults
+  off, including for existing profiles; disabling it blocks new requests but
+  preserves already-saved requests and their idempotent retries. A caller-supplied
+  disclosure acknowledgement is not proof that an approved privacy notice was
+  shown. There is no public submission, publication check, authenticated inbox, reply, delivery,
   abuse protection or retention implementation. Profile ownership transfer
   remains prohibited pending a privacy design. Use synthetic data only; rolling
-  back this migration would discard messages and events and requires a backup
-  and appropriate approval.
+  back these migrations would discard messages, events or settings and requires
+  a backup and appropriate approval.
 - A separate internal support-hours helper calculates a provisional two-day
   response target as 18 staffed hours, Monday to Friday, 09:00–18:00 India
   time, using an explicitly supplied holiday-date collection. This

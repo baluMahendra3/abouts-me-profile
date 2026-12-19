@@ -12,10 +12,12 @@ from django.utils import timezone
 
 from core.contact_requests import (
     ContactConflict,
+    ContactFormDisabled,
     ContactListCursor,
     create_contact_request,
     get_owned_contact_request,
     list_owned_contact_requests,
+    set_contact_form_enabled,
     set_contact_read_state,
 )
 from core.models import Account, ContactRequest, ContactRequestEvent, Profile
@@ -26,6 +28,9 @@ class ContactRequestTests(TestCase):
     def setUp(self):
         self.owner = Account.objects.create()
         self.profile = Profile.objects.create(owner=self.owner)
+        set_contact_form_enabled(
+            owner=self.owner, profile_id=self.profile.pk, expected_revision=0, enabled=True
+        )
         self.operation = uuid4()
         self.values = {
             "visitor_name": "Synthetic visitor",
@@ -183,6 +188,9 @@ class ContactRequestTests(TestCase):
     def test_owner_can_filter_inbox_to_a_single_owned_profile(self):
         request, _ = self.create()
         second = Profile.objects.create(owner=self.owner)
+        set_contact_form_enabled(
+            owner=self.owner, profile_id=second.pk, expected_revision=0, enabled=True
+        )
         create_contact_request(
             owner=self.owner, profile_id=second.pk, operation_id=uuid4(), **self.values
         )
@@ -192,12 +200,54 @@ class ContactRequestTests(TestCase):
         with self.assertRaises(ContactConflict):
             list_owned_contact_requests(owner=self.owner, profile_id=other_profile.pk)
 
+    def test_owner_can_disable_new_requests_without_losing_existing_ones(self):
+        request, _ = self.create()
+        self.assertEqual(
+            set_contact_form_enabled(
+                owner=self.owner, profile_id=self.profile.pk, expected_revision=1, enabled=False
+            ),
+            2,
+        )
+        retry, created = self.create()
+        self.assertFalse(created)
+        self.assertEqual(retry.pk, request.pk)
+        with self.assertRaises(ContactFormDisabled):
+            create_contact_request(
+                owner=self.owner, profile_id=self.profile.pk, operation_id=uuid4(), **self.values
+            )
+        self.assertEqual(get_owned_contact_request(owner=self.owner, request_id=request.pk).pk, request.pk)
+        self.assertEqual(ContactRequest.objects.count(), 1)
+
+    def test_form_control_defaults_off_and_rejects_stale_or_other_owner(self):
+        new_profile = Profile.objects.create(owner=self.owner)
+        with self.assertRaises(ContactFormDisabled):
+            create_contact_request(
+                owner=self.owner, profile_id=new_profile.pk, operation_id=uuid4(), **self.values
+            )
+        for owner, revision, enabled in (
+            (self.owner, 2, False),
+            (Account.objects.create(), 1, False),
+        ):
+            with self.subTest(owner=owner.pk), self.assertRaises(ContactConflict):
+                set_contact_form_enabled(
+                    owner=owner, profile_id=self.profile.pk,
+                    expected_revision=revision, enabled=enabled,
+                )
+        with self.assertRaises(ValueError):
+            set_contact_form_enabled(
+                owner=self.owner, profile_id=self.profile.pk, expected_revision=1, enabled=1
+            )
+        self.profile.refresh_from_db()
+        self.assertTrue(self.profile.contact_form_enabled)
+        self.assertEqual(self.profile.contact_form_revision, 1)
+
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class ContactRequestConcurrencyTests(TransactionTestCase):
     def test_concurrent_retries_save_one_request_and_two_events(self):
         owner = Account.objects.create()
         profile = Profile.objects.create(owner=owner)
+        set_contact_form_enabled(owner=owner, profile_id=profile.pk, expected_revision=0, enabled=True)
         operation = uuid4()
         barrier = Barrier(2)
 
@@ -225,6 +275,7 @@ class ContactRequestConcurrencyTests(TransactionTestCase):
     def test_concurrent_read_updates_do_not_overwrite_each_other(self):
         owner = Account.objects.create()
         profile = Profile.objects.create(owner=owner)
+        set_contact_form_enabled(owner=owner, profile_id=profile.pk, expected_revision=0, enabled=True)
         request, _ = create_contact_request(
             owner=owner, profile_id=profile.pk, operation_id=uuid4(),
             visitor_name="Synthetic visitor", visitor_email="synthetic@example.com",
@@ -252,3 +303,50 @@ class ContactRequestConcurrencyTests(TransactionTestCase):
         self.assertCountEqual(outcomes, ["updated", "conflict"])
         request.refresh_from_db()
         self.assertEqual((request.is_read, request.revision), (True, 1))
+
+    def test_disabling_and_submission_are_serialized(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        set_contact_form_enabled(owner=owner, profile_id=profile.pk, expected_revision=0, enabled=True)
+        operation = uuid4()
+        barrier = Barrier(2)
+
+        def run(action):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    if action == "disable":
+                        set_contact_form_enabled(
+                            owner=owner, profile_id=profile.pk, expected_revision=1, enabled=False
+                        )
+                        return "disabled", None
+                    request, _ = create_contact_request(
+                        owner=owner, profile_id=profile.pk, operation_id=operation,
+                        visitor_name="Synthetic visitor", visitor_email="synthetic@example.com",
+                        message="Synthetic contact request", disclosure_accepted=True,
+                    )
+                    return "created", request.pk
+                except ContactFormDisabled:
+                    return "unavailable", None
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            submit = pool.submit(run, "submit")
+            disable = pool.submit(run, "disable")
+            submission = submit.result(timeout=30)
+            disabled = disable.result(timeout=30)
+        self.assertEqual(disabled[0], "disabled")
+        self.assertIn(submission[0], ("created", "unavailable"))
+        profile.refresh_from_db()
+        self.assertFalse(profile.contact_form_enabled)
+        self.assertEqual(ContactRequest.objects.count(), 1 if submission[0] == "created" else 0)
+        if submission[0] == "created":
+            retry, created = create_contact_request(
+                owner=owner, profile_id=profile.pk, operation_id=operation,
+                visitor_name="Synthetic visitor", visitor_email="synthetic@example.com",
+                message="Synthetic contact request", disclosure_accepted=True,
+            )
+            self.assertFalse(created)
+            self.assertEqual(retry.pk, submission[1])

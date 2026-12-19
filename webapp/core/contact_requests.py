@@ -19,6 +19,10 @@ class ContactConflict(Exception):
     pass
 
 
+class ContactFormDisabled(ContactConflict):
+    pass
+
+
 @dataclass(frozen=True)
 class ContactListCursor:
     created_at: datetime
@@ -46,6 +50,43 @@ def _owner_id(owner: Account) -> UUID:
     return owner.pk
 
 
+def _matching_contact(
+    contact: ContactRequest, *, profile_id: UUID, visitor_name: str,
+    visitor_email: str, message: str,
+) -> ContactRequest:
+    if (
+        contact.profile_id != profile_id
+        or contact.visitor_name != visitor_name
+        or contact.visitor_email != visitor_email
+        or contact.message != message
+    ):
+        raise ContactConflict("Contact request is unavailable or has changed.")
+    return contact
+
+
+def set_contact_form_enabled(
+    *, owner: Account, profile_id: UUID, expected_revision: int, enabled: bool
+) -> int:
+    if type(expected_revision) is not int or expected_revision < 0:
+        raise ValueError("Expected revision must be a non-negative integer.")
+    if type(enabled) is not bool:
+        raise ValueError("Contact-form state must be true or false.")
+    owner_id = _owner_id(owner)
+    profile = Profile.objects.filter(
+        pk=profile_id, owner_id=owner_id, contact_form_revision=expected_revision
+    ).first()
+    if profile is None:
+        raise ContactConflict("Contact request is unavailable or has changed.")
+    if profile.contact_form_enabled is enabled:
+        return expected_revision
+    updated = Profile.objects.filter(
+        pk=profile_id, owner_id=owner_id, contact_form_revision=expected_revision
+    ).update(contact_form_enabled=enabled, contact_form_revision=F("contact_form_revision") + 1)
+    if updated != 1:
+        raise ContactConflict("Contact request is unavailable or has changed.")
+    return expected_revision + 1
+
+
 def create_contact_request(
     *, owner: Account, profile_id: UUID, operation_id: UUID, visitor_name: str,
     visitor_email: str, message: str, disclosure_accepted: bool,
@@ -71,6 +112,14 @@ def create_contact_request(
         profile = Profile.objects.select_for_update().filter(pk=profile_id, owner_id=owner_id).first()
         if profile is None:
             raise ContactConflict("Contact request is unavailable or has changed.")
+        existing = ContactRequest.objects.filter(operation_id=operation_id).first()
+        if existing is not None:
+            return _matching_contact(
+                existing, profile_id=profile.pk, visitor_name=visitor_name,
+                visitor_email=email, message=message,
+            ), False
+        if not profile.contact_form_enabled:
+            raise ContactFormDisabled("Contact form is unavailable.")
         contact, created = ContactRequest.objects.get_or_create(
             operation_id=operation_id,
             defaults={
@@ -78,13 +127,11 @@ def create_contact_request(
                 "visitor_email": email, "message": message,
             },
         )
-        if not created and (
-            contact.profile_id != profile.pk
-            or contact.visitor_name != visitor_name
-            or contact.visitor_email != email
-            or contact.message != message
-        ):
-            raise ContactConflict("Contact request is unavailable or has changed.")
+        if not created:
+            _matching_contact(
+                contact, profile_id=profile.pk, visitor_name=visitor_name,
+                visitor_email=email, message=message,
+            )
         if created:
             ContactRequestEvent.objects.bulk_create(
                 [

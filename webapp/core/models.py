@@ -58,6 +58,8 @@ class DraftReviewReminder(models.Model):
 class Profile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="profiles")
+    contact_form_enabled = models.BooleanField(default=False)
+    contact_form_revision = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
 

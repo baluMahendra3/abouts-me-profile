@@ -62,9 +62,10 @@ Internal Economy price records have effective times and start with INR 999 per
 year. An internal breakdown adds explicitly supplied tax and other fees without
 discounting them. It does not calculate tax or verify coupons. A separate
 helper evaluates synthetic 15-minute price windows but does not persist a
-lock or verify a payment start. No authorized price management, audit, durable
-price lock or checkout exists; these helpers must not be used for customer
-charges.
+payment start. Internal no-coupon quote records retain supplied amounts for a
+15-minute window but do not prove customer confirmation, verified tax, coupon
+eligibility or payment. No authorized price management, audit, production price
+lock or checkout exists; these helpers must not be used for customer charges.
 Internal journey-check bookkeeping can summarize synthetic five-minute UTC
 slots against the 99% target, without claiming a result when checks are missing.
 It can queue an undelivered event after two consecutive failures, processing

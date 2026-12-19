@@ -125,7 +125,14 @@ microservices or speculative data models are introduced here.
   not calculate tax, establish coupon eligibility or produce a checkout quote.
   A separate helper evaluates a supplied 15-minute window and a supplied
   payment-start time, but neither proves that a payment started nor persists
-  or locks a price.
+  or locks a price. Internal no-coupon quote records can retain a price and
+  supplied tax/fee snapshot for 15 minutes, with owner-scoped retry and expiry
+  checks. The recorded display time is a synthetic creation time, not evidence
+  a customer saw or confirmed a quote. Tax and fees are caller-supplied, price
+  changes are not coordinated with an authorized administration service, and
+  quote rows are not immutable. They do not prove eligibility, start payment or
+  authorize publication and must not be used for customer charges. Rolling back
+  the quote migration would discard records and requires backup and approval.
   No authorized price-management interface, immutable audit history, quote
   locking, tax, country availability, payment or renewal-price notices exist.
   Do not use these records for customer charges. The seed migration is

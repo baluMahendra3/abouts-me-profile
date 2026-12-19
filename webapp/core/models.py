@@ -84,6 +84,29 @@ class EconomyPrice(models.Model):
     recorded_at = models.DateTimeField(auto_now_add=True)
 
 
+class InternalPriceQuote(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="internal_quotes")
+    profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="internal_quotes")
+    operation_id = models.UUIDField(unique=True)
+    price_source = models.ForeignKey(EconomyPrice, on_delete=models.PROTECT, related_name="quotes")
+    profile_price_paise = models.PositiveBigIntegerField()
+    tax_paise = models.PositiveBigIntegerField()
+    domain_fee_paise = models.PositiveBigIntegerField()
+    processing_fee_paise = models.PositiveBigIntegerField()
+    agent_fee_paise = models.PositiveBigIntegerField()
+    total_paise = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="INR")
+    displayed_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(currency="INR"), name="internal_quote_currency_inr")
+        ]
+
+
 class Coupon(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     expires_at = models.DateTimeField(null=True, blank=True)

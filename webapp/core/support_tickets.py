@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
@@ -11,6 +13,21 @@ from identity.email_verification import normalize_email
 
 class TicketConflict(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class TicketUpdate:
+    revision: int
+    kind: str
+    status: str
+    priority: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class TicketUpdatesPage:
+    updates: tuple[TicketUpdate, ...]
+    next_after_revision: int | None
 
 
 def _validated_priority(priority: str) -> str:
@@ -98,6 +115,29 @@ def get_owned_ticket(*, owner: Account, ticket_id: UUID) -> SupportTicket:
     if ticket is None:
         raise TicketConflict("Ticket is unavailable or has changed.")
     return ticket
+
+
+def get_owned_ticket_updates(
+    *, owner: Account, ticket_id: UUID, after_revision: int = -1
+) -> TicketUpdatesPage:
+    """Return one page of account-scoped updates; callers must authenticate the owner."""
+    if type(after_revision) is not int or not -1 <= after_revision <= 9223372036854775807:
+        raise ValueError("Update cursor must be a valid revision or -1.")
+    owner_id = _owner_id(owner)
+    with transaction.atomic():
+        ticket = SupportTicket.objects.select_for_update().filter(
+            pk=ticket_id, owner_id=owner_id
+        ).first()
+        if ticket is None:
+            raise TicketConflict("Ticket is unavailable or has changed.")
+        rows = list(
+            TicketNotification.objects.filter(ticket=ticket, revision__gt=after_revision)
+            .order_by("revision")
+            .values_list("revision", "kind", "status", "priority", "created_at")[:51]
+        )
+        updates = tuple(TicketUpdate(*row) for row in rows[:50])
+        next_after = updates[-1].revision if len(rows) > 50 else None
+        return TicketUpdatesPage(updates=updates, next_after_revision=next_after)
 
 
 def _change_owned_ticket(

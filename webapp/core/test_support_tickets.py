@@ -15,6 +15,7 @@ from core.support_tickets import (
     close_owned_ticket,
     create_ticket,
     get_owned_ticket,
+    get_owned_ticket_updates,
     reopen_owned_ticket,
     set_owned_ticket_priority,
 )
@@ -159,6 +160,43 @@ class SupportTicketTests(TestCase):
             [(0, "created", "open", "high"), (1, "priority_changed", "open", "low"),
              (2, "status_changed", "closed", "low")],
         )
+        page = get_owned_ticket_updates(owner=self.owner, ticket_id=ticket.pk)
+        self.assertEqual(
+            [(update.revision, update.kind, update.status, update.priority) for update in page.updates],
+            events,
+        )
+        self.assertIsNone(page.next_after_revision)
+        with self.assertRaises(TicketConflict):
+            get_owned_ticket_updates(owner=Account.objects.create(), ticket_id=ticket.pk)
+
+    def test_owner_update_history_is_paginated_without_losing_events(self):
+        ticket = create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
+        TicketNotification.objects.bulk_create(
+            [
+                TicketNotification(
+                    ticket=ticket, revision=revision, kind="status_changed",
+                    status="open", priority="normal",
+                )
+                for revision in range(1, 52)
+            ]
+        )
+        first = get_owned_ticket_updates(owner=self.owner, ticket_id=ticket.pk)
+        self.assertEqual([update.revision for update in first.updates], list(range(50)))
+        self.assertEqual(first.next_after_revision, 49)
+        second = get_owned_ticket_updates(
+            owner=self.owner, ticket_id=ticket.pk, after_revision=49
+        )
+        self.assertEqual([update.revision for update in second.updates], [50, 51])
+        self.assertIsNone(second.next_after_revision)
+        for cursor in (-2, True, 9223372036854775808):
+            with self.subTest(cursor=cursor), self.assertRaises(ValueError):
+                get_owned_ticket_updates(owner=self.owner, ticket_id=ticket.pk, after_revision=cursor)
+
+    def test_guest_updates_are_not_available_through_account_tracking(self):
+        guest = create_ticket(owner=None, profile_id=None, operation_id=uuid4(), **self.values)
+        for owner in (self.owner, Account(pk=None)):
+            with self.subTest(owner=owner.pk), self.assertRaises(TicketConflict):
+                get_owned_ticket_updates(owner=owner, ticket_id=guest.pk)
 
     def test_notification_write_failure_rolls_back_ticket_creation_and_updates(self):
         with patch.object(TicketNotification.objects, "create", side_effect=DatabaseError("synthetic")):

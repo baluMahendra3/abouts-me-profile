@@ -128,7 +128,8 @@ microservices or speculative data models are introduced here.
   the initial choice independently of later changes. Creation, status and
   priority writes atomically queue undelivered notification events containing
   the corresponding status and priority; historical tickets are not
-  backfilled. Events do not establish recipient verification, ordering,
+  backfilled. A trusted caller can read an account's own events in bounded
+  revision-ordered pages. Events do not establish recipient verification, ordering,
   delivery, authorization or retention. Guest profile links and
   guest access are not implemented. Priority choices and category and
   description limits of 100 and 10,000 characters are provisional.

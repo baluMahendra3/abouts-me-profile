@@ -81,7 +81,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 
 | ID | Status | Pending work / source |
 | --- | --- | --- |
-| R1-29 | In progress | Internal synthetic ticket records support IDs, categories, statuses, account-owned profile links, retry IDs and undelivered update events. Public/account submission, guest profile links, email delivery and customer tracking remain open. [Customer support](business-context.md#customer-support) |
+| R1-29 | In progress | Internal synthetic ticket records support IDs, categories, statuses, account-owned profile links, retry IDs and paginated owner-scoped update events. Public/account submission, guest profile links, email delivery and customer tracking UI remain open. [Customer support](business-context.md#customer-support) |
 | R1-30 | In progress | Internal account-owned tickets can be closed, resolved tickets reopened and provisional priority changed with revision checks. Staff actions, guest email-OTP, attachments, notifications and response targets remain open. |
 | R1-31 | Backlog | Public feedback form and authorized access. |
 | R1-32 | Backlog | Content policies, report reasons and private reporter details, review, suspension, notification and customer review request. [Content and reporting](business-context.md#content-and-reporting) |
@@ -207,7 +207,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-26 | Backlog | R1-24, D-24 | Implement receipts, payment history and business invoice-request flow. |
 | D-27 | Backlog | R1-25, P-06, P-07 | Implement renewal choices, required authorization, reminder scheduling and price-change notices. |
 | D-28 | Backlog | R1-26, R1-27 | Implement expiry, pending grace, late success, publication safeguards and retained-content review. |
-| D-29 | In progress | R1-29, R1-30 | On 19 December 2026 the assistant added internal [support ticket storage](../webapp/core/support_tickets.py), operation-ID retries, provisional requester priority, limited account-owned status changes and undelivered notification events. Earlier focused SQLite and isolated PostgreSQL CI suites passed; notification events have focused SQLite checks and PostgreSQL verification pending. Historical tickets are not backfilled. This is not a public ticket system. Authentication, guest profile links, guest access, staff actions, attachments, notification delivery, retention and privacy safeguards remain open. No independent review performed. |
+| D-29 | In progress | R1-29, R1-30 | On 19 December 2026 the assistant added internal [support ticket storage](../webapp/core/support_tickets.py), operation-ID retries, provisional requester priority, limited account-owned status changes and paginated undelivered notification events. Earlier focused SQLite and isolated PostgreSQL CI suites passed; notification events and tracking have focused SQLite checks and PostgreSQL verification pending. Historical tickets are not backfilled. This is not a public ticket system. Authentication, guest profile links, guest access, staff actions, attachments, notification delivery, retention and privacy safeguards remain open. No independent review performed. |
 | D-30 | Backlog | R1-30 | Implement guest email-OTP ticket close/reopen without exposing ticket details. |
 | D-31 | Backlog | R1-31, R1-32 | Implement feedback, profile reports, reviewer decisions, suspension notices and review requests. |
 | D-32 | Backlog | R1-33, A-08 | Implement staff MFA, role authorization, administrator actions and audit history. |

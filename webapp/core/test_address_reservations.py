@@ -5,7 +5,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, close_old_connections, connection, connections, transaction
+from django.db import DataError, IntegrityError, close_old_connections, connection, connections, transaction
 from django.test import TestCase, TransactionTestCase
 
 from core.address_reservations import (
@@ -93,10 +93,15 @@ class AddressReservationTests(TestCase):
             ProfileAddress.objects.create(profile=self.profile, name="another-name")
 
     def test_database_rejects_bad_address_format_even_without_the_service(self):
-        for name in ("abcd", "a" * 101, "-abcd", "ab_cd", "abéde", "abcde\n"):
+        for name in ("abcd", "-abcd", "ab_cd", "abéde", "abcde\n"):
             profile = Profile.objects.create(owner=self.owner)
             with self.subTest(name=name), self.assertRaises(IntegrityError), transaction.atomic():
                 ProfileAddress.objects.create(profile=profile, name=name)
+
+    def test_database_rejects_overlength_address_without_the_service(self):
+        profile = Profile.objects.create(owner=self.owner)
+        with self.assertRaises((DataError, IntegrityError)), transaction.atomic():
+            ProfileAddress.objects.create(profile=profile, name="a" * 101)
 
     def test_change_requires_explicit_confirmation_and_matching_old_address(self):
         with transaction.atomic():

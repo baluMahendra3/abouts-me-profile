@@ -87,6 +87,12 @@ jobs:
       - name: Diagnose address validation cases
         if: failure()
         run: python manage.py test core.test_address_reservations.AddressReservationTests -v 1
+      - name: Diagnose address format constraint
+        if: failure()
+        run: python manage.py test core.test_address_reservations.AddressReservationTests.test_database_rejects_bad_address_format_even_without_the_service -v 1
+      - name: Diagnose address length constraint
+        if: failure()
+        run: python manage.py test core.test_address_reservations.AddressReservationTests.test_database_rejects_overlength_address_without_the_service -v 1
       - name: Diagnose address transaction cases
         if: failure()
         run: python manage.py test core.test_address_reservations.AddressTransactionTests -v 1

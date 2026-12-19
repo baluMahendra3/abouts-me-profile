@@ -108,6 +108,15 @@ jobs:
       - name: Diagnose contact request tests
         if: failure()
         run: python manage.py test core.test_contact_requests -v 1
+      - name: Diagnose remaining draft tests
+        if: failure()
+        run: python manage.py test core.test_draft_open core.test_draft_reviews core.test_profile_content -v 1
+      - name: Diagnose identity tests
+        if: failure()
+        run: python manage.py test core.test_account_identity core.test_account_setup core.test_authenticator core.test_email_concurrency core.test_email_verification core.test_password_authentication core.test_password_identity core.test_signin_lockout core.test_verified_email_password -v 1
+      - name: Diagnose public and operational tests
+        if: failure()
+        run: python manage.py test core.tests core.test_address core.test_try_template core.test_performance core.test_support_hours -v 1
       - name: Diagnose pricing tests
         if: failure()
         run: python manage.py test core.test_pricing core.test_coupon_calculation core.test_coupon_reservations core.test_checkout_quotes -v 1

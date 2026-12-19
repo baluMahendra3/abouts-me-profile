@@ -61,6 +61,39 @@ class Profile(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class ContactRequest(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="contact_requests")
+    operation_id = models.UUIDField(unique=True)
+    visitor_name = models.CharField(max_length=100)
+    visitor_email = models.CharField(max_length=254)
+    message = models.TextField()
+    is_read = models.BooleanField(default=False)
+    revision = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class ContactRequestEvent(models.Model):
+    class Kind(models.TextChoices):
+        OWNER_NOTIFICATION = "owner_notification", "Owner notification"
+        VISITOR_CONFIRMATION = "visitor_confirmation", "Visitor confirmation"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request = models.ForeignKey(ContactRequest, on_delete=models.PROTECT, related_name="events")
+    kind = models.CharField(max_length=24, choices=Kind.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["request", "kind"], name="contact_request_event_kind_uq"),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=("owner_notification", "visitor_confirmation")),
+                name="contact_request_event_kind_valid",
+            ),
+        ]
+
+
 class ProfileAddress(models.Model):
     profile = models.OneToOneField(Profile, on_delete=models.PROTECT, related_name="address")
     name = models.CharField(max_length=100)

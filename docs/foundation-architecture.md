@@ -180,6 +180,17 @@ microservices or speculative data models are introduced here.
   interface. Staff priority changes, attachments, audit, delivery, retention and privacy controls
   remain open; do not use real customer data. Rolling back its migration
   would discard ticket or notification data and requires a backup and appropriate approval.
+- Internal contact-request records support synthetic visitor name, email and
+  message storage, operation-ID retries and revision-checked read/unread state.
+  Owner-scoped lookup does not grant access merely for staff status. Creating a
+  request atomically queues undelivered owner-notification and visitor-
+  confirmation events. A caller-supplied disclosure acknowledgement is not proof
+  that an approved privacy notice was shown. There is no public submission,
+  publication or owner opt-in check, authenticated inbox, reply, delivery,
+  abuse protection or retention implementation. Profile ownership transfer
+  remains prohibited pending a privacy design. Use synthetic data only; rolling
+  back this migration would discard messages and events and requires a backup
+  and appropriate approval.
 - A separate internal support-hours helper calculates a provisional two-day
   response target as 18 staffed hours, Monday to Friday, 09:00–18:00 India
   time, using an explicitly supplied holiday-date collection. This

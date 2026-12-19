@@ -1,0 +1,195 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import skipUnless
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.core.exceptions import ValidationError
+from django.db import DatabaseError, close_old_connections, connection, connections
+from django.test import TestCase, TransactionTestCase
+
+from core.contact_requests import (
+    ContactConflict,
+    create_contact_request,
+    get_owned_contact_request,
+    set_contact_read_state,
+)
+from core.models import Account, ContactRequest, ContactRequestEvent, Profile
+from identity.models import User
+
+
+class ContactRequestTests(TestCase):
+    def setUp(self):
+        self.owner = Account.objects.create()
+        self.profile = Profile.objects.create(owner=self.owner)
+        self.operation = uuid4()
+        self.values = {
+            "visitor_name": "Synthetic visitor",
+            "visitor_email": "synthetic@example.com",
+            "message": "Synthetic contact request",
+            "disclosure_accepted": True,
+        }
+
+    def create(self, **changes):
+        return create_contact_request(
+            owner=self.owner, profile_id=self.profile.pk, operation_id=self.operation,
+            **{**self.values, **changes},
+        )
+
+    def test_creation_and_retry_queue_one_event_for_each_required_notice(self):
+        request, created = self.create()
+        retry, retried = self.create()
+        self.assertTrue(created)
+        self.assertFalse(retried)
+        self.assertEqual(request.pk, retry.pk)
+        self.assertFalse(request.is_read)
+        self.assertEqual(
+            set(ContactRequestEvent.objects.filter(request=request).values_list("kind", flat=True)),
+            {"owner_notification", "visitor_confirmation"},
+        )
+        self.assertEqual(ContactRequestEvent.objects.filter(request=request).count(), 2)
+
+    def test_invalid_input_and_conflicting_retries_do_not_overwrite(self):
+        request, _ = self.create()
+        for change in (
+            {"visitor_name": " "},
+            {"visitor_name": "a" * 101},
+            {"visitor_email": "bad-address"},
+            {"message": ""},
+            {"message": "a" * 10001},
+            {"disclosure_accepted": False},
+            {"disclosure_accepted": 1},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                self.create(**change)
+        with self.assertRaises(ContactConflict):
+            self.create(message="Different request")
+        request.refresh_from_db()
+        self.assertEqual(request.message, "Synthetic contact request")
+        self.assertEqual(ContactRequest.objects.count(), 1)
+
+    def test_only_profile_owner_can_read_or_change_read_state(self):
+        request, _ = self.create()
+        self.assertEqual(get_owned_contact_request(owner=self.owner, request_id=request.pk).pk, request.pk)
+        other = Account.objects.create()
+        for owner in (other, Account(pk=None)):
+            with self.subTest(owner=owner.pk), self.assertRaises(ContactConflict):
+                get_owned_contact_request(owner=owner, request_id=request.pk)
+            with self.subTest(owner=owner.pk), self.assertRaises(ContactConflict):
+                set_contact_read_state(owner=owner, request_id=request.pk, expected_revision=0, is_read=True)
+        revision = set_contact_read_state(
+            owner=self.owner, request_id=request.pk, expected_revision=0, is_read=True
+        )
+        self.assertEqual(revision, 1)
+        with self.assertRaises(ContactConflict):
+            set_contact_read_state(owner=self.owner, request_id=request.pk, expected_revision=0, is_read=False)
+        revision = set_contact_read_state(
+            owner=self.owner, request_id=request.pk, expected_revision=1, is_read=False
+        )
+        request.refresh_from_db()
+        self.assertEqual((request.is_read, request.revision), (False, 2))
+        self.assertEqual(revision, 2)
+
+    def test_staff_status_does_not_grant_contact_inbox_access(self):
+        request, _ = self.create()
+        staff_user = User.objects.create_user(username="synthetic-staff", is_staff=True)
+        staff_account = Account.objects.create(user=staff_user)
+        with self.assertRaises(ContactConflict):
+            get_owned_contact_request(owner=staff_account, request_id=request.pk)
+
+    def test_event_failure_rolls_back_contact_request(self):
+        with patch.object(ContactRequestEvent.objects, "bulk_create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                self.create()
+        self.assertFalse(ContactRequest.objects.exists())
+        self.assertFalse(ContactRequestEvent.objects.exists())
+
+    def test_other_owner_cannot_create_for_profile(self):
+        with self.assertRaises(ContactConflict):
+            create_contact_request(
+                owner=Account.objects.create(), profile_id=self.profile.pk, operation_id=uuid4(),
+                **self.values,
+            )
+        self.assertFalse(ContactRequest.objects.exists())
+
+    def test_operation_id_cannot_be_reused_for_another_profile(self):
+        request, _ = self.create()
+        other_profile = Profile.objects.create(owner=self.owner)
+        with self.assertRaises(ContactConflict):
+            create_contact_request(
+                owner=self.owner, profile_id=other_profile.pk, operation_id=self.operation,
+                **self.values,
+            )
+        self.assertEqual(ContactRequest.objects.count(), 1)
+        self.assertEqual(ContactRequest.objects.get().pk, request.pk)
+
+    def test_invalid_read_state_and_revision_are_rejected(self):
+        request, _ = self.create()
+        for revision, is_read in ((-1, True), (True, True), (0, 1)):
+            with self.subTest(revision=revision, is_read=is_read), self.assertRaises(ValueError):
+                set_contact_read_state(
+                    owner=self.owner, request_id=request.pk, expected_revision=revision, is_read=is_read
+                )
+        request.refresh_from_db()
+        self.assertEqual((request.is_read, request.revision), (False, 0))
+
+
+@skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
+class ContactRequestConcurrencyTests(TransactionTestCase):
+    def test_concurrent_retries_save_one_request_and_two_events(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        operation = uuid4()
+        barrier = Barrier(2)
+
+        def create():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                request, created = create_contact_request(
+                    owner=owner, profile_id=profile.pk, operation_id=operation,
+                    visitor_name="Synthetic visitor", visitor_email="synthetic@example.com",
+                    message="Synthetic contact request", disclosure_accepted=True,
+                )
+                return request.pk, created
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(create) for _ in range(2)]
+            first, second = [future.result(timeout=30) for future in futures]
+        self.assertEqual(first[0], second[0])
+        self.assertCountEqual([first[1], second[1]], [True, False])
+        self.assertEqual(ContactRequest.objects.count(), 1)
+        self.assertEqual(ContactRequestEvent.objects.count(), 2)
+
+    def test_concurrent_read_updates_do_not_overwrite_each_other(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        request, _ = create_contact_request(
+            owner=owner, profile_id=profile.pk, operation_id=uuid4(),
+            visitor_name="Synthetic visitor", visitor_email="synthetic@example.com",
+            message="Synthetic contact request", disclosure_accepted=True,
+        )
+        barrier = Barrier(2)
+
+        def mark():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    set_contact_read_state(
+                        owner=owner, request_id=request.pk, expected_revision=0, is_read=True
+                    )
+                    return "updated"
+                except ContactConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(mark) for _ in range(2)]
+            outcomes = [future.result(timeout=30) for future in futures]
+        self.assertCountEqual(outcomes, ["updated", "conflict"])
+        request.refresh_from_db()
+        self.assertEqual((request.is_read, request.revision), (True, 1))

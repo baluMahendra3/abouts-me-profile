@@ -53,6 +53,9 @@ these records must not be used for customer charges.
 Internal journey-check bookkeeping can summarize synthetic five-minute UTC
 slots against the 99% target, without claiming a result when checks are missing.
 It does not run live checks, send alerts or provide authorized reports.
+An internal helper can calculate the three-second/75% LCP target for synthetic
+prefiltered samples; it collects no visitor data and does not establish that
+samples represent distinct slow-4G visits.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or
 check contact verification, MFA or payment.

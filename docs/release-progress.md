@@ -11,7 +11,7 @@ Snapshot: 18 December 2026. Source of business rules and full details: [business
 - The owner prefers all five agents on each request. Record actual participation by Business, Architect, Developer, Tester and Progress agents, including unavailable or unperformed reviews; their invocation depends on runtime and applicable constraints. A reviewer's role perspective is not an independent agent review.
 - The owner's interim 50% target is 20 of the current 40 R1-01 to R1-40 requirement groups fully implemented and verified. Groups are equally weighted, so this is not 50% of effort, time or launch readiness. Rebaseline with the owner if the grouping changes; do not infer completion from partial work.
 - On 19 December 2026 the owner requested larger development batches toward 20 groups before broader testing. Development progress must be distinguished from verified Done status; security, privacy, provider and launch gates are not waived.
-- Status count on 19 December 2026: 0 groups marked Done, 17 In progress and 23 Backlog. This is a tracker snapshot, not a measure of effort or launch readiness.
+- Status count on 19 December 2026: 0 groups marked Done, 18 In progress and 22 Backlog. This is a tracker snapshot, not a measure of effort or launch readiness.
 - On 18 December 2026, the `code-analyser` agent independently checked all 40 R1 groups against local code and test sources. None was fully implemented and verified. Backlog entries below have no direct local implementation or feature-specific test evidence unless otherwise noted; this does not establish what exists outside the checkout. The agent did not run tests or inspect deployment, and its audit is not release approval. Local test results are recorded separately under D-02.
 
 ## Current preparation
@@ -90,7 +90,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 | R1-35 | Backlog | India data hosting; daily backups, 14-day retention, monthly restore tests, deletion safeguards and 48-hour restoration target. [Operations](business-context.md#operations-and-service-quality) |
 | R1-36 | In progress | Internal synthetic five-minute journey-check bookkeeping calculates 99% coverage only for complete UTC ranges. Live checks, alerts after two failures, authorized reporting and safe payment-check coverage remain open. |
 | R1-37 | In progress | Shared navigation, a skip link and preview error recovery added; comprehensive WCAG 2.2 AA assessment, screen-reader testing, slow-connection behavior and resolution of critical barriers remain open. |
-| R1-38 | Backlog | Public-profile LCP target and measurement setup, owner performance information, outage message and privacy safeguards. |
+| R1-38 | In progress | An internal helper calculates the three-second/75% LCP target for synthetic prefiltered samples. Real measurement, slow-4G segmentation, owner performance information, outage message and privacy safeguards remain open. |
 | R1-39 | Backlog | Incident response and customer notification, subject to legal and authority-notification requirements. |
 | R1-40 | Backlog | Verify launch scenarios and independent high-risk testing; resolve critical payment, security, data-loss, legal, privacy and accessibility blockers and obtain joint release approval. |
 
@@ -214,7 +214,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-33 | Backlog | R1-34, A-11 | Implement authorized first-release platform metric collection with defined calculations and privacy safeguards. |
 | D-34 | Backlog | R1-35, A-11 | Implement configured backup, restoration and retention safeguards; document operational procedure. |
 | D-35 | In progress | R1-36, A-11 | On 19 December 2026 the assistant added internal [journey-check bookkeeping](../webapp/core/availability.py), with focused SQLite tests for the 99% boundary, gaps and retry conflicts. A concurrent PostgreSQL test was skipped. UTC boundaries are provisional; this is not live monitoring. Scheduling, alerts, authorized reporting, safe payment-check coverage and independent review remain open. |
-| D-36 | Backlog | R1-37, R1-38 | Implement applicable accessibility and performance improvements and outage message. |
+| D-36 | In progress | R1-37, R1-38 | On 19 December 2026 the assistant added an internal [LCP target calculation](../webapp/core/performance.py) with four focused tests, including fractional milliseconds and no-data handling. It collects no visitor data. Real measurement, segmentation, owner reporting, privacy safeguards, accessibility review and outage message remain open. |
 | D-37 | Backlog | R1-39, A-11 | Prepare authorized incident-response workflow and customer notification mechanism. |
 | D-38 | Backlog | PX-01 to PX-04, A-12 | If approved, split and implement support enhancements with permission, audit, retry and privacy safeguards; otherwise keep deferred. |
 

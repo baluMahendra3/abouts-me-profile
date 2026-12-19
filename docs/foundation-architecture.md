@@ -110,6 +110,11 @@ microservices or speculative data models are introduced here.
   payment-provider availability. Results are not tamper-proof; do not treat
   them as operational monitoring. Rolling back its migration would discard
   observations and requires a backup and appropriate approval.
+- An internal LCP helper compares synthetic, prefiltered measurements against
+  the three-second/75% rule without rounding fractional milliseconds. Empty
+  input yields no verdict. It collects no data and cannot establish that
+  samples represent distinct visits or slow-4G users. Measurement setup,
+  segmentation, privacy safeguards and owner reporting remain open.
 - An internal content-only validation checks a draft revision's required
   category fields, text limits, template compatibility and section state. It
   does not authorize or publish a profile or establish contact verification,

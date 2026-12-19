@@ -58,6 +58,11 @@ alerts or provide authorized reports.
 An internal helper can calculate the three-second/75% LCP target for synthetic
 prefiltered samples; it collects no visitor data and does not establish that
 samples represent distinct slow-4G visits.
+A disabled-by-default outage page returns HTTP 503 without accessing the
+database. Set `ABOUTS_MAINTENANCE_MODE=1` before startup to enable it, or `0`
+to disable it; restart the application after changing the setting. Other
+values fail startup. It cannot display if the application itself is down and
+is not an automatic outage detector.
 Internal support-ticket storage supports synthetic account or guest requests,
 retry IDs, requester priority and limited account-owned status changes. The
 priority choices are provisional. Relevant writes queue undelivered notification

@@ -32,8 +32,16 @@ def database_settings():
     raise ImproperlyConfigured("ABOUTS_DB_ENGINE must be sqlite or postgresql")
 
 
+def maintenance_mode_enabled():
+    value = os.environ.get("ABOUTS_MAINTENANCE_MODE", "0")
+    if value not in ("0", "1"):
+        raise ImproperlyConfigured("ABOUTS_MAINTENANCE_MODE must be 0 or 1")
+    return value == "1"
+
+
 SECRET_KEY = required_env("ABOUTS_SECRET_KEY")
 DEBUG = os.environ.get("ABOUTS_DEBUG") == "1"
+ABOUTS_MAINTENANCE_MODE = maintenance_mode_enabled()
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get(
@@ -58,6 +66,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "core.middleware.MaintenanceModeMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",

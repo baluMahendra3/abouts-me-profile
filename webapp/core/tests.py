@@ -2,10 +2,10 @@ import os
 from unittest.mock import patch
 
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 
-from config.settings import BASE_DIR, database_settings
+from config.settings import BASE_DIR, database_settings, maintenance_mode_enabled
 
 
 class FoundationTests(SimpleTestCase):
@@ -117,3 +117,37 @@ class DatabaseConfigurationTests(SimpleTestCase):
     def test_unknown_database_engine_fails_explicitly(self):
         with self.assertRaisesMessage(ImproperlyConfigured, "ABOUTS_DB_ENGINE"):
             database_settings()
+
+
+class ServiceUnavailableTests(SimpleTestCase):
+    @override_settings(ABOUTS_MAINTENANCE_MODE=True)
+    def test_outage_message_returns_503_without_database_or_cache(self):
+        for method, path in (("get", "/"), ("get", "/unknown"), ("post", "/address/")):
+            with self.subTest(method=method, path=path):
+                response = getattr(self.client, method)(path, {"name": "synthetic"})
+                self.assertEqual(response.status_code, 503)
+                self.assertContains(response, "Service temporarily unavailable", status_code=503)
+                self.assertContains(response, "Please try again later.", status_code=503)
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+        response = self.client.head("/")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.content, b"")
+
+    @override_settings(ABOUTS_MAINTENANCE_MODE=False)
+    def test_disabled_mode_preserves_normal_responses(self):
+        self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/unknown").status_code, 404)
+
+    @override_settings(ABOUTS_MAINTENANCE_MODE=True, ALLOWED_HOSTS=["allowed.example"])
+    def test_outage_mode_does_not_skip_host_validation(self):
+        self.assertEqual(self.client.get("/", HTTP_HOST="invalid.example").status_code, 400)
+
+    def test_configuration_is_explicit_and_disabled_by_default(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(maintenance_mode_enabled())
+        with patch.dict(os.environ, {"ABOUTS_MAINTENANCE_MODE": "1"}, clear=True):
+            self.assertTrue(maintenance_mode_enabled())
+        with patch.dict(os.environ, {"ABOUTS_MAINTENANCE_MODE": "true"}, clear=True):
+            with self.assertRaisesMessage(ImproperlyConfigured, "ABOUTS_MAINTENANCE_MODE"):
+                maintenance_mode_enabled()

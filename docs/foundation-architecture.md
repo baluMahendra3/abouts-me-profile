@@ -120,6 +120,13 @@ microservices or speculative data models are introduced here.
   input yields no verdict. It collects no data and cannot establish that
   samples represent distinct visits or slow-4G users. Measurement setup,
   segmentation, privacy safeguards and owner reporting remain open.
+- A disabled-by-default maintenance setting returns a static, non-cacheable
+  HTTP 503 message before application routes run. Setting
+  `ABOUTS_MAINTENANCE_MODE=1` enables it at application startup; `0` disables
+  it and other values fail configuration. It requires the application process
+  to be running and does not provide an operator dashboard, automatic outage
+  detection or an edge fallback. Planned maintenance still counts against
+  the availability target.
 - Internal support-ticket records support synthetic account or guest requests,
   account-owned profile links, and operation-ID retry detection. Trusted
   callers can read only an account's own tickets, close them and reopen

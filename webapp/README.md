@@ -47,6 +47,9 @@ An internal coupon calculation helper handles one fixed or percentage discount
 against a profile charge, using integer paise and a provisional half-up rule
 for percentage discounts. It does not check coupon eligibility, usage, tax,
 other fees, payment or publication and must not be used for customer charges.
+Internal Economy price records have effective times and start with INR 999 per
+year. No authorized price management, audit, price lock, tax or checkout exists;
+these records must not be used for customer charges.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or
 check contact verification, MFA or payment.

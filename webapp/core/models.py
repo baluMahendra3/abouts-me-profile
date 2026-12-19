@@ -65,6 +65,12 @@ class ProfileAddress(models.Model):
         ]
 
 
+class EconomyPrice(models.Model):
+    amount_paise = models.PositiveBigIntegerField()
+    effective_at = models.DateTimeField(unique=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+
 class ProfileSnapshot(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="snapshots")

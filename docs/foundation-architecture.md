@@ -94,6 +94,14 @@ microservices or speculative data models are introduced here.
   customer eligibility, usage limits, tax, other fees or payment authorization.
   Atomic coupon use, checkout, publication and provider integration are not
   implemented; do not use this calculation for customer charges.
+- Internal Economy price records store amounts in paise with effective times.
+  A migration seeds the initial INR 999 annual profile price, and a lookup
+  selects the latest record effective at a supplied timezone-aware instant.
+  No authorized price-management interface, immutable audit history, quote
+  locking, tax, country availability, payment or renewal-price notices exist.
+  Do not use these records for customer charges. The seed migration is
+  intentionally irreversible; any rollback or data correction needs a backup
+  and an approved plan.
 - An internal content-only validation checks a draft revision's required
   category fields, text limits, template compatibility and section state. It
   does not authorize or publish a profile or establish contact verification,

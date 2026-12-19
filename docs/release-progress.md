@@ -11,7 +11,7 @@ Snapshot: 18 December 2026. Source of business rules and full details: [business
 - The owner prefers all five agents on each request. Record actual participation by Business, Architect, Developer, Tester and Progress agents, including unavailable or unperformed reviews; their invocation depends on runtime and applicable constraints. A reviewer's role perspective is not an independent agent review.
 - The owner's interim 50% target is 20 of the current 40 R1-01 to R1-40 requirement groups fully implemented and verified. Groups are equally weighted, so this is not 50% of effort, time or launch readiness. Rebaseline with the owner if the grouping changes; do not infer completion from partial work.
 - On 19 December 2026 the owner requested larger development batches toward 20 groups before broader testing. Development progress must be distinguished from verified Done status; security, privacy, provider and launch gates are not waived.
-- Status count on 19 December 2026: 0 groups marked Done, 15 In progress and 25 Backlog. This is a tracker snapshot, not a measure of effort or launch readiness.
+- Status count on 19 December 2026: 0 groups marked Done, 16 In progress and 24 Backlog. This is a tracker snapshot, not a measure of effort or launch readiness.
 - On 18 December 2026, the `code-analyser` agent independently checked all 40 R1 groups against local code and test sources. None was fully implemented and verified. Backlog entries below have no direct local implementation or feature-specific test evidence unless otherwise noted; this does not establish what exists outside the checkout. The agent did not run tests or inspect deployment, and its audit is not release approval. Local test results are recorded separately under D-02.
 
 ## Current preparation
@@ -67,7 +67,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 
 | ID | Status | Pending work / source |
 | --- | --- | --- |
-| R1-20 | Backlog | Economy annual pricing, editable database-backed prices, tax-inclusive checkout display, country/payment availability, and 15-minute price lock. [Tiers and payments](business-context.md#tiers-and-payments) |
+| R1-20 | In progress | Internal Economy price history is seeded with INR 999 and supports effective-time lookup. Authorized price changes, audit, tax-inclusive checkout, country/payment availability and 15-minute price locks remain open. [Tiers and payments](business-context.md#tiers-and-payments) |
 | R1-21 | In progress | An internal profile-charge calculation supports one fixed or percentage discount and prevents fixed-discount credit. Coupon eligibility, expiry, atomic usage limits, checkout and approval of the provisional rounding rule remain open. |
 | R1-22 | Backlog | Zero-cost activation and confirmation, one-year expiry, manual versus properly authorized automatic renewal. |
 | R1-23 | Backlog | Payment integration with unique attempt references, gateway confirmation, pending prevention, failure retry, duplicate-charge investigation and support escalation; P-06 applies. |
@@ -200,7 +200,7 @@ Parent requirement IDs describe scope, not tasks that must be completed before t
 | D-19 | Backlog | R1-18 | Implement contact form submission, privacy disclosure, notifications, owner-only inbox and reply flow. |
 | D-20 | Backlog | R1-18 | Implement contact-request retention, spam controls and failed-save recovery. |
 | D-21 | In progress | R1-19 | On 19 December 2026 the assistant added internal draft search metadata with 60/200-character limits, automatic defaults and revision-checked overrides, plus unsaved search/social examples. Focused SQLite and synthetic browser checks passed; PostgreSQL concurrency and broader verification remain pending. Saved-profile UI, images and indexing/removal requests remain open; no search engine is contacted. |
-| D-22 | Backlog | R1-20, R1-33 | Implement Economy price configuration, price lock, applicable tax display and checkout availability. |
+| D-22 | In progress | R1-20, R1-33 | On 19 December 2026 the assistant added internal [Economy price lookup](../webapp/core/pricing.py), seeded at INR 999 per year. Focused SQLite tests cover effective-time boundaries and invalid inputs. Authorized configuration, audit, price lock, tax display, checkout availability, PostgreSQL verification and independent review remain open; do not use for customer charges. |
 | D-23 | In progress | R1-21, R1-22 | On 19 December 2026 the assistant added [internal coupon arithmetic](../webapp/core/coupon_calculation.py), with seven focused tests. Percentage discounts use a provisional half-up paise rule requiring business and tax review. Eligibility, expiry, atomic usage, zero-cost activation, authorization and independent review remain open; the helper is not connected to checkout. |
 | D-24 | Backlog | R1-23, A-07, P-06 | Implement provider integration, unique payment attempts, status confirmation and pending-payment protection. |
 | D-25 | Backlog | R1-23, D-24 | Implement confirmed-failure retry, duplicate-charge handling and unresolved-payment escalation. |

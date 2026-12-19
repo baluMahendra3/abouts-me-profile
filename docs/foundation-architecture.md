@@ -91,8 +91,11 @@ microservices or speculative data models are introduced here.
   using integer paise. It accepts at most one fixed or percentage discount and
   caps fixed discounts at the profile price. Percentage discounts are
   provisionally rounded half up to the nearest paise; this rule needs business
-  and tax review. The helper does not establish coupon validity, expiry,
-  customer eligibility, usage limits, tax, other fees or payment authorization.
+  and tax review. A separate precheck evaluates caller-supplied expiry, usage
+  and account eligibility facts, treating the expiry instant as exclusive.
+  It does not establish coupon existence, trusted time or authoritative usage,
+  and requires business confirmation of the expiry rule. Neither helper checks
+  tax, other fees or payment authorization.
   Atomic coupon use, checkout, publication and provider integration are not
   implemented; do not use this calculation for customer charges.
 - Internal Economy price records store amounts in paise with effective times.

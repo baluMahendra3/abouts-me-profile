@@ -45,8 +45,10 @@ limited to 60 and 200 characters respectively. These draft settings are not
 connected to a customer editor or publication.
 An internal coupon calculation helper handles one fixed or percentage discount
 against a profile charge, using integer paise and a provisional half-up rule
-for percentage discounts. It does not check coupon eligibility, usage, tax,
-other fees, payment or publication and must not be used for customer charges.
+for percentage discounts. A separate precheck evaluates supplied expiry, usage
+and account eligibility facts; it does not reserve coupon uses or verify those
+facts. The exclusive expiry boundary needs confirmation. Tax, other fees,
+payment and publication are not checked; do not use this for customer charges.
 Internal Economy price records have effective times and start with INR 999 per
 year. No authorized price management, audit, price lock, tax or checkout exists;
 these records must not be used for customer charges.

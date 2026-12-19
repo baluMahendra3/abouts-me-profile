@@ -178,12 +178,17 @@ microservices or speculative data models are introduced here.
   An unset extension derives the date from the existing creation timestamp, so
   no draft data needs backfilling. Confirm these time rules with the owner before
   customer use. Review candidates can become stale and must be rechecked before
-  an authorized action. Staff authorization, audit, review UI, seven-day email
-  and SMS reminders, delivery reliability and retention policy remain open.
+  an authorized action. An internal reminder event may be queued once per
+  review date between seven days before review and the review time; it does not
+  send email or SMS, and a late queue is not evidence of a seven-day delivery.
+  A point-in-time check detects an extended or expired review date but cannot
+  guarantee that the date won't change before delivery. Staff authorization,
+  audit, review UI, reliable reminder delivery and retention policy remain open.
   There is no automatic deletion or customer notification.
   The nullable review-date migration must be assessed against production data
   before deployment; rolling it back would discard stored extensions and
-  requires a backup and appropriate approval.
+  requires a backup and appropriate approval. Rolling back the reminder
+  migration would discard events and likewise requires backup and approval.
 - A custom Django user model can be linked one-to-one to an Account. Existing
   accounts remain unlinked during migration; no identity is inferred from old
   data. This relationship alone is not verification or authorization.
@@ -268,7 +273,7 @@ selection, section renaming, three section-text fields and same-category templat
 fields rather than silently discarding them. Saves must include every supported
 field, even when empty, so a partial request cannot erase omitted content. Apart
 from the internal review-date helpers above, it does not yet support editing
-published profiles, retention decisions, reminders, media, or a customer save interface.
+published profiles, retention decisions, reminder delivery, media, or a customer save interface.
 Python character counts are used, including leading and trailing spaces; confirm
 user-facing Unicode counting semantics before defining a UI counter.
 

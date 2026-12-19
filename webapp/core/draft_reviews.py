@@ -1,16 +1,21 @@
 from calendar import monthrange
 from collections.abc import Iterator
-from datetime import datetime, timezone as datetime_timezone
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from core.models import Draft
+from core.models import Draft, DraftReviewReminder
 
 
 class DraftReviewConflict(Exception):
+    pass
+
+
+class DraftReviewReminderNotDue(Exception):
     pass
 
 
@@ -57,6 +62,41 @@ def drafts_due_for_review(*, at: datetime | None = None) -> Iterator[Draft]:
     for draft in candidates.iterator():
         if review_at(draft) <= at:
             yield draft
+
+
+def queue_review_reminder(
+    *, draft_id: UUID, expected_review_at: datetime, at: datetime | None = None
+) -> tuple[DraftReviewReminder, bool]:
+    """Queue an undelivered synthetic reminder; this does not send notifications."""
+    expected = _utc(expected_review_at)
+    current_time = _utc(timezone.now() if at is None else at)
+    with transaction.atomic():
+        draft = Draft.objects.select_for_update().filter(pk=draft_id).first()
+        if draft is None or review_at(draft) != expected:
+            raise DraftReviewConflict("Draft is unavailable or its review date has changed.")
+        scheduled = expected - timedelta(days=7)
+        if not scheduled <= current_time < expected:
+            raise DraftReviewReminderNotDue("Draft reminder is not due.")
+        reminder, created = DraftReviewReminder.objects.get_or_create(
+            draft=draft, review_at=expected, defaults={"scheduled_for": scheduled}
+        )
+        if reminder.scheduled_for != scheduled:
+            raise DraftReviewConflict("Draft reminder data is inconsistent.")
+        return reminder, created
+
+
+def review_reminder_is_current(*, reminder_id: UUID, at: datetime | None = None) -> bool:
+    """Check current eligibility only; this does not authorize or send a reminder."""
+    current_time = _utc(timezone.now() if at is None else at)
+    reminder = DraftReviewReminder.objects.select_related("draft").filter(pk=reminder_id).first()
+    if reminder is None:
+        raise DraftReviewConflict("Draft reminder is unavailable.")
+    if reminder.scheduled_for != reminder.review_at - timedelta(days=7):
+        raise DraftReviewConflict("Draft reminder data is inconsistent.")
+    return (
+        reminder.scheduled_for <= current_time < reminder.review_at
+        and review_at(reminder.draft) == reminder.review_at
+    )
 
 
 def extend_draft_review(

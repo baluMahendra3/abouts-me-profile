@@ -42,6 +42,19 @@ class Draft(models.Model):
     review_due_at = models.DateTimeField(null=True, blank=True)
 
 
+class DraftReviewReminder(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    draft = models.ForeignKey(Draft, on_delete=models.PROTECT, related_name="review_reminders")
+    review_at = models.DateTimeField()
+    scheduled_for = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["draft", "review_at"], name="draft_reminder_review_uq")
+        ]
+
+
 class Profile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="profiles")

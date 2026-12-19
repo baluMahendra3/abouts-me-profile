@@ -1,19 +1,28 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier
+from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase
+from django.db import DatabaseError, close_old_connections, connection, connections
+from django.db.models.query import QuerySet
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.utils import timezone as django_timezone
 
 from core.draft_reviews import (
     DraftReviewConflict,
+    DraftReviewReminderNotDue,
     drafts_due_for_review,
     extend_draft_review,
     initial_review_at,
+    queue_review_reminder,
     review_at,
+    review_reminder_is_current,
 )
 from core.drafts import create_draft
-from core.models import Account, Draft
+from core.models import Account, Draft, DraftReviewReminder
 
 
 def utc(year, month, day, hour=0):
@@ -160,3 +169,134 @@ class DraftReviewTests(TestCase):
                 )
         draft.refresh_from_db()
         self.assertIsNone(draft.review_due_at)
+
+    def test_reminder_is_queued_once_in_the_seven_day_window(self):
+        draft = self.make_draft(utc(2024, 1, 1))
+        due = utc(2024, 4, 1)
+        with self.assertRaises(DraftReviewReminderNotDue):
+            queue_review_reminder(
+                draft_id=draft.pk, expected_review_at=due, at=due - timedelta(days=7, seconds=1)
+            )
+        event, created = queue_review_reminder(
+            draft_id=draft.pk, expected_review_at=due, at=due - timedelta(days=7)
+        )
+        retry, retried = queue_review_reminder(
+            draft_id=draft.pk, expected_review_at=due, at=due - timedelta(days=6)
+        )
+        self.assertTrue(created)
+        self.assertFalse(retried)
+        self.assertEqual(event.pk, retry.pk)
+        self.assertEqual(event.scheduled_for, due - timedelta(days=7))
+        self.assertTrue(review_reminder_is_current(reminder_id=event.pk, at=due - timedelta(days=6)))
+        self.assertFalse(review_reminder_is_current(reminder_id=event.pk, at=due))
+        with self.assertRaises(DraftReviewReminderNotDue):
+            queue_review_reminder(draft_id=draft.pk, expected_review_at=due, at=due)
+
+    def test_extension_makes_old_reminder_stale_and_allows_a_new_one(self):
+        draft = self.make_draft(utc(2024, 1, 1))
+        old_due, new_due = utc(2024, 4, 1), utc(2024, 5, 1)
+        old, _ = queue_review_reminder(
+            draft_id=draft.pk, expected_review_at=old_due, at=old_due - timedelta(days=7)
+        )
+        with patch("core.draft_reviews.timezone.now", return_value=utc(2024, 3, 26)):
+            extend_draft_review(draft_id=draft.pk, expected_review_at=old_due, new_review_at=new_due)
+        self.assertFalse(review_reminder_is_current(reminder_id=old.pk, at=utc(2024, 3, 27)))
+        with self.assertRaises(DraftReviewConflict):
+            queue_review_reminder(
+                draft_id=draft.pk, expected_review_at=old_due, at=old_due - timedelta(days=6)
+            )
+        new, created = queue_review_reminder(
+            draft_id=draft.pk, expected_review_at=new_due, at=new_due - timedelta(days=7)
+        )
+        self.assertTrue(created)
+        self.assertNotEqual(old.pk, new.pk)
+        self.assertEqual(DraftReviewReminder.objects.filter(draft=draft).count(), 2)
+
+    def test_reminder_missing_draft_or_naive_time_fails_explicitly(self):
+        with self.assertRaises(DraftReviewConflict):
+            queue_review_reminder(
+                draft_id=uuid4(), expected_review_at=utc(2024, 4, 1), at=utc(2024, 3, 25)
+            )
+        with self.assertRaises(ValueError):
+            queue_review_reminder(
+                draft_id=uuid4(), expected_review_at=utc(2024, 4, 1), at=datetime(2024, 3, 25)
+            )
+        with self.assertRaises(DraftReviewConflict):
+            review_reminder_is_current(reminder_id=uuid4(), at=utc(2024, 3, 25))
+
+    def test_reminder_write_failure_is_not_reported_as_queued(self):
+        draft = self.make_draft(utc(2024, 1, 1))
+        with patch.object(QuerySet, "create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                queue_review_reminder(
+                    draft_id=draft.pk, expected_review_at=utc(2024, 4, 1), at=utc(2024, 3, 25)
+                )
+        self.assertFalse(DraftReviewReminder.objects.exists())
+
+
+@skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
+class DraftReviewReminderConcurrencyTests(TransactionTestCase):
+    def test_concurrent_retries_queue_one_event(self):
+        owner = Account.objects.create()
+        draft = create_draft(owner=owner, content={"profile_type": "general"})
+        now = django_timezone.now()
+        due = now + timedelta(days=5)
+        Draft.objects.filter(pk=draft.pk).update(review_due_at=due)
+        barrier = Barrier(2)
+
+        def queue():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                reminder, created = queue_review_reminder(
+                    draft_id=draft.pk, expected_review_at=due, at=now
+                )
+                return reminder.pk, created
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(queue) for _ in range(2)]
+            first, second = [future.result(timeout=30) for future in futures]
+        self.assertEqual(first[0], second[0])
+        self.assertCountEqual([first[1], second[1]], [True, False])
+        self.assertEqual(DraftReviewReminder.objects.count(), 1)
+
+    def test_concurrent_extension_never_makes_the_old_reminder_current(self):
+        owner = Account.objects.create()
+        draft = create_draft(owner=owner, content={"profile_type": "general"})
+        now = django_timezone.now()
+        due, new_due = now + timedelta(days=5), now + timedelta(days=15)
+        Draft.objects.filter(pk=draft.pk).update(review_due_at=due)
+        barrier = Barrier(2)
+
+        def run(action):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    if action == "queue":
+                        reminder, _ = queue_review_reminder(
+                            draft_id=draft.pk, expected_review_at=due, at=now
+                        )
+                        return "queued", reminder.pk
+                    extend_draft_review(
+                        draft_id=draft.pk, expected_review_at=due, new_review_at=new_due
+                    )
+                    return "extended", None
+                except DraftReviewConflict:
+                    return "conflict", None
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            queue_future = pool.submit(run, "queue")
+            extend_future = pool.submit(run, "extend")
+            queue_result = queue_future.result(timeout=30)
+            extend_result = extend_future.result(timeout=30)
+        self.assertEqual(extend_result[0], "extended")
+        self.assertIn(queue_result[0], ("queued", "conflict"))
+        if queue_result[0] == "queued":
+            self.assertFalse(review_reminder_is_current(reminder_id=queue_result[1], at=now))
+        else:
+            self.assertFalse(DraftReviewReminder.objects.exists())

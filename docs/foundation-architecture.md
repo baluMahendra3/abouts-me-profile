@@ -119,6 +119,16 @@ microservices or speculative data models are introduced here.
   input yields no verdict. It collects no data and cannot establish that
   samples represent distinct visits or slow-4G users. Measurement setup,
   segmentation, privacy safeguards and owner reporting remain open.
+- Internal support-ticket records support synthetic account or guest requests,
+  account-owned profile links, and operation-ID retry detection. Trusted
+  callers can read only an account's own tickets, close them and reopen
+  resolved tickets with revision checks. Guest profile links and guest access
+  are not implemented. Category and description limits of 100 and 10,000
+  characters are provisional. This is not authentication, verified contact,
+  staff authorization, an OTP flow, notification delivery or a customer
+  interface. Priority, attachments, audit, retention and privacy controls
+  remain open; do not use real customer data. Rolling back its migration
+  would discard ticket data and requires a backup and appropriate approval.
 - An internal content-only validation checks a draft revision's required
   category fields, text limits, template compatibility and section state. It
   does not authorize or publish a profile or establish contact verification,

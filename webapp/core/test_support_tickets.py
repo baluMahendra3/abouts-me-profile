@@ -1,0 +1,189 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import skipUnless
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.core.exceptions import ValidationError
+from django.db import DatabaseError, IntegrityError, close_old_connections, connection, connections, transaction
+from django.db.models.query import QuerySet
+from django.test import TestCase, TransactionTestCase
+
+from core.models import Account, Profile, SupportTicket
+from core.support_tickets import (
+    TicketConflict,
+    close_owned_ticket,
+    create_ticket,
+    get_owned_ticket,
+    reopen_owned_ticket,
+)
+
+
+class SupportTicketTests(TestCase):
+    def setUp(self):
+        self.owner = Account.objects.create()
+        self.profile = Profile.objects.create(owner=self.owner)
+        self.values = {
+            "contact_email": "synthetic@example.com",
+            "category": "Example issue",
+            "description": "Synthetic support request",
+        }
+
+    def test_account_and_guest_tickets_can_be_created_without_delivery(self):
+        account_ticket = create_ticket(
+            owner=self.owner, profile_id=self.profile.pk, operation_id=uuid4(), **self.values
+        )
+        guest_ticket = create_ticket(owner=None, profile_id=None, operation_id=uuid4(), **self.values)
+        self.assertNotEqual(account_ticket.pk, guest_ticket.pk)
+        self.assertEqual(account_ticket.owner_id, self.owner.pk)
+        self.assertEqual(account_ticket.profile_id, self.profile.pk)
+        self.assertIsNone(guest_ticket.owner_id)
+        self.assertIsNone(guest_ticket.profile_id)
+        self.assertEqual(guest_ticket.status, SupportTicket.Status.OPEN)
+
+    def test_only_the_owner_can_read_an_account_ticket(self):
+        ticket = create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
+        self.assertEqual(get_owned_ticket(owner=self.owner, ticket_id=ticket.pk).pk, ticket.pk)
+        other = Account.objects.create()
+        guest = create_ticket(owner=None, profile_id=None, operation_id=uuid4(), **self.values)
+        for owner, ticket_id in (
+            (other, ticket.pk), (self.owner, guest.pk), (Account(pk=None), guest.pk),
+            (self.owner, uuid4()),
+        ):
+            with self.subTest(ticket_id=ticket_id), self.assertRaises(TicketConflict):
+                get_owned_ticket(owner=owner, ticket_id=ticket_id)
+
+    def test_unverified_guest_or_other_owner_cannot_link_a_profile(self):
+        other = Account.objects.create()
+        for owner in (None, other):
+            with self.subTest(owner=owner), self.assertRaises(TicketConflict):
+                create_ticket(owner=owner, profile_id=self.profile.pk, operation_id=uuid4(), **self.values)
+        self.assertFalse(SupportTicket.objects.exists())
+
+    def test_invalid_ticket_inputs_are_rejected_without_writes(self):
+        invalid = (
+            {"contact_email": "bad-address"},
+            {"category": " "},
+            {"category": "a" * 101},
+            {"description": ""},
+            {"description": "a" * 10001},
+            {"description": None},
+        )
+        for change in invalid:
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                create_ticket(
+                    owner=self.owner, profile_id=None, operation_id=uuid4(), **{**self.values, **change}
+                )
+        with self.assertRaises(ValueError):
+            create_ticket(owner=self.owner, profile_id=None, operation_id=None, **self.values)
+        self.assertFalse(SupportTicket.objects.exists())
+
+    def test_database_rejects_guest_profile_links_and_unknown_statuses(self):
+        for values in (
+            {"profile": self.profile},
+            {"owner": self.owner, "status": "unsupported"},
+        ):
+            with self.subTest(values=values), self.assertRaises(IntegrityError), transaction.atomic():
+                SupportTicket.objects.create(operation_id=uuid4(), **self.values, **values)
+
+    def test_owner_close_and_resolved_reopen_are_revision_checked(self):
+        ticket = create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
+        with self.assertRaises(TicketConflict):
+            reopen_owned_ticket(owner=self.owner, ticket_id=ticket.pk, expected_revision=0)
+        SupportTicket.objects.filter(pk=ticket.pk).update(status=SupportTicket.Status.RESOLVED)
+        revision = reopen_owned_ticket(owner=self.owner, ticket_id=ticket.pk, expected_revision=0)
+        self.assertEqual(revision, 1)
+        revision = close_owned_ticket(owner=self.owner, ticket_id=ticket.pk, expected_revision=revision)
+        self.assertEqual(revision, 2)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.status, SupportTicket.Status.CLOSED)
+        self.assertEqual(
+            close_owned_ticket(owner=self.owner, ticket_id=ticket.pk, expected_revision=2), 2
+        )
+        with self.assertRaises(TicketConflict):
+            close_owned_ticket(owner=self.owner, ticket_id=ticket.pk, expected_revision=1)
+        with self.assertRaises(TicketConflict):
+            reopen_owned_ticket(owner=Account.objects.create(), ticket_id=ticket.pk, expected_revision=2)
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.status, ticket.revision), (SupportTicket.Status.CLOSED, 2))
+
+    def test_ticket_write_failure_is_not_reported_as_success(self):
+        with patch.object(QuerySet, "create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
+        self.assertFalse(SupportTicket.objects.exists())
+
+    def test_creation_retry_is_idempotent_and_reuse_with_other_input_conflicts(self):
+        operation_id = uuid4()
+        original = create_ticket(
+            owner=self.owner, profile_id=self.profile.pk, operation_id=operation_id, **self.values
+        )
+        retried = create_ticket(
+            owner=self.owner, profile_id=self.profile.pk, operation_id=operation_id, **self.values
+        )
+        self.assertEqual(original.pk, retried.pk)
+        close_owned_ticket(owner=self.owner, ticket_id=original.pk, expected_revision=0)
+        retried = create_ticket(
+            owner=self.owner, profile_id=self.profile.pk, operation_id=operation_id, **self.values
+        )
+        self.assertEqual((retried.pk, retried.status), (original.pk, SupportTicket.Status.CLOSED))
+        with self.assertRaises(TicketConflict):
+            create_ticket(
+                owner=self.owner, profile_id=self.profile.pk, operation_id=operation_id,
+                **{**self.values, "description": "Different request"},
+            )
+        with self.assertRaises(TicketConflict):
+            create_ticket(owner=None, profile_id=None, operation_id=operation_id, **self.values)
+        self.assertEqual(SupportTicket.objects.count(), 1)
+
+
+@skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
+class SupportTicketConcurrencyTests(TransactionTestCase):
+    def test_concurrent_guest_retries_create_one_ticket(self):
+        operation_id = uuid4()
+        barrier = Barrier(2)
+
+        def create():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                return create_ticket(
+                    owner=None, profile_id=None, operation_id=operation_id,
+                    contact_email="synthetic@example.com", category="Example issue",
+                    description="Synthetic support request",
+                ).pk
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(create) for _ in range(2)]
+            ids = [future.result(timeout=30) for future in futures]
+        self.assertEqual(ids[0], ids[1])
+        self.assertEqual(SupportTicket.objects.count(), 1)
+
+    def test_concurrent_customer_closes_do_not_overwrite_each_other(self):
+        owner = Account.objects.create()
+        ticket = create_ticket(
+            owner=owner, profile_id=None, contact_email="synthetic@example.com",
+            category="Example issue", description="Synthetic support request", operation_id=uuid4(),
+        )
+        barrier = Barrier(2)
+
+        def close():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    close_owned_ticket(owner=owner, ticket_id=ticket.pk, expected_revision=0)
+                    return "closed"
+                except TicketConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(close) for _ in range(2)]
+            outcomes = [future.result(timeout=30) for future in futures]
+        self.assertCountEqual(outcomes, ["closed", "conflict"])
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.status, ticket.revision), (SupportTicket.Status.CLOSED, 1))

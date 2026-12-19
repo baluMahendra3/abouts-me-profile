@@ -110,6 +110,45 @@ class JourneyFailureAlert(models.Model):
         ]
 
 
+class SupportTicket(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        IN_PROGRESS = "in_progress", "In progress"
+        WAITING_CUSTOMER = "waiting_customer", "Waiting for customer"
+        RESOLVED = "resolved", "Resolved"
+        CLOSED = "closed", "Closed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    operation_id = models.UUIDField(unique=True)
+    owner = models.ForeignKey(
+        Account, on_delete=models.PROTECT, null=True, blank=True, related_name="support_tickets"
+    )
+    profile = models.ForeignKey(
+        Profile, on_delete=models.PROTECT, null=True, blank=True, related_name="support_tickets"
+    )
+    contact_email = models.CharField(max_length=254)
+    category = models.CharField(max_length=100)
+    description = models.TextField()
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.OPEN)
+    revision = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(profile__isnull=True) | models.Q(owner__isnull=False),
+                name="ticket_profile_requires_owner",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=("open", "in_progress", "waiting_customer", "resolved", "closed")
+                ),
+                name="ticket_status_valid",
+            ),
+        ]
+
+
 class ProfileSnapshot(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="snapshots")

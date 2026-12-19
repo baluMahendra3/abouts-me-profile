@@ -55,7 +55,9 @@ release or become consumed; retries are not fresh eligibility decisions. Coupon
 codes, discount configuration, payment reconciliation and administration are
 not implemented. An internal transaction-bound binding prevents two synthetic
 reservations sharing one logical charge reference, but it does not verify a
-real payment or charge. Do not use this foundation for real coupons.
+real payment or charge. Reservation and binding can run atomically so a failed
+binding does not strand newly reserved capacity. Do not use this foundation for
+real coupons.
 Internal Economy price records have effective times and start with INR 999 per
 year. An internal breakdown adds explicitly supplied tax and other fees without
 discounting them. It does not calculate tax or verify coupons. A separate

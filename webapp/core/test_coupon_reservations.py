@@ -11,7 +11,12 @@ from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from core.coupon_calculation import CouponNotEligible
-from core.coupon_reservations import CouponConflict, bind_coupon_charge, reserve_coupon_use
+from core.coupon_reservations import (
+    CouponConflict,
+    bind_coupon_charge,
+    reserve_coupon_for_charge,
+    reserve_coupon_use,
+)
 from core.models import (
     Account,
     Coupon,
@@ -202,6 +207,64 @@ class CouponReservationTests(TestCase):
                 )
         self.assertFalse(CouponChargeBinding.objects.exists())
 
+    def test_reserving_and_binding_retries_as_one_operation(self):
+        operation, charge = uuid4(), uuid4()
+        first = reserve_coupon_for_charge(
+            coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=operation, charge_reference=charge,
+        )
+        retry = reserve_coupon_for_charge(
+            coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=operation, charge_reference=charge,
+        )
+        self.assertTrue(first.reservation_created)
+        self.assertTrue(first.binding_created)
+        self.assertFalse(retry.reservation_created)
+        self.assertFalse(retry.binding_created)
+        self.assertEqual(first.reservation.pk, retry.reservation.pk)
+        self.assertEqual(first.binding.pk, retry.binding.pk)
+
+    def test_failed_binding_does_not_strand_new_capacity(self):
+        charge = uuid4()
+        reserve_coupon_for_charge(
+            coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=uuid4(), charge_reference=charge,
+        )
+        other = Coupon.objects.create(usage_limit=1)
+        with self.assertRaises(CouponConflict):
+            reserve_coupon_for_charge(
+                coupon_id=other.pk, owner=self.owner, profile_id=self.profile.pk,
+                operation_id=uuid4(), charge_reference=charge,
+            )
+        self.assertFalse(CouponReservation.objects.filter(coupon=other).exists())
+        self.assertEqual(CouponChargeBinding.objects.count(), 1)
+
+    def test_binding_error_rolls_back_new_reservation(self):
+        with patch.object(CouponChargeBinding.objects, "get_or_create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                reserve_coupon_for_charge(
+                    coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+                    operation_id=uuid4(), charge_reference=uuid4(),
+                )
+        self.assertFalse(CouponReservation.objects.exists())
+        self.assertFalse(CouponChargeBinding.objects.exists())
+
+    def test_conflicting_retry_preserves_existing_reservation_and_binding(self):
+        operation, charge = uuid4(), uuid4()
+        original = reserve_coupon_for_charge(
+            coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=operation, charge_reference=charge,
+        )
+        with self.assertRaises(CouponConflict):
+            reserve_coupon_for_charge(
+                coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+                operation_id=operation, charge_reference=uuid4(),
+            )
+        self.assertTrue(CouponReservation.objects.filter(pk=original.reservation.pk).exists())
+        self.assertEqual(
+            CouponChargeBinding.objects.get(pk=original.binding.pk).charge_reference, charge
+        )
+
 
 class CouponChargeBindingTransactionTests(TransactionTestCase):
     def test_binding_requires_an_outer_transaction(self):
@@ -333,4 +396,33 @@ class CouponReservationConcurrencyTests(TransactionTestCase):
             futures = [pool.submit(bind, reservation.pk) for reservation in reservations]
             outcomes = [future.result(timeout=30) for future in futures]
         self.assertCountEqual(outcomes, ["bound", "conflict"])
+        self.assertEqual(CouponChargeBinding.objects.filter(charge_reference=charge).count(), 1)
+
+    def test_competing_atomic_reservations_do_not_strand_losing_capacity(self):
+        owner = Account.objects.create()
+        profiles = [Profile.objects.create(owner=owner) for _ in range(2)]
+        coupons = [Coupon.objects.create(usage_limit=1) for _ in range(2)]
+        charge = uuid4()
+        barrier = Barrier(2)
+
+        def reserve(index):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    reserve_coupon_for_charge(
+                        coupon_id=coupons[index].pk, owner=owner, profile_id=profiles[index].pk,
+                        operation_id=uuid4(), charge_reference=charge,
+                    )
+                    return "reserved"
+                except CouponConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(reserve, index) for index in range(2)]
+            outcomes = [future.result(timeout=30) for future in futures]
+        self.assertCountEqual(outcomes, ["reserved", "conflict"])
+        self.assertEqual(CouponReservation.objects.count(), 1)
         self.assertEqual(CouponChargeBinding.objects.filter(charge_reference=charge).count(), 1)

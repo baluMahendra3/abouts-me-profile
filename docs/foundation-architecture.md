@@ -112,7 +112,10 @@ microservices or speculative data models are introduced here.
   reservation per synthetic logical charge reference and one charge per
   reservation. The reference is not linked to a real charge or payment and
   does not verify its ownership, amount or status; checkout must supply and
-  enforce a stable logical-charge identity before use. Rolling back these
+  enforce a stable logical-charge identity before use. A combined internal
+  operation reserves and binds in one transaction, so a failed binding rolls
+  back newly reserved capacity while leaving any earlier reservation intact.
+  Rolling back these
   migrations would discard records and requires backup and appropriate approval.
 - Internal Economy price records store amounts in paise with effective times.
   A migration seeds the initial INR 999 annual profile price, and a lookup

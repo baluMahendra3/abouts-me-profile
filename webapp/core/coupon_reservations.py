@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from uuid import UUID
 
 from django.db import transaction
@@ -16,6 +17,14 @@ from core.models import (
 
 class CouponConflict(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class CouponChargeReservation:
+    reservation: CouponReservation
+    binding: CouponChargeBinding
+    reservation_created: bool
+    binding_created: bool
 
 
 def _matching_reservation(
@@ -115,3 +124,25 @@ def bind_coupon_charge(
         if not created and binding.reservation_id != reservation.pk:
             raise CouponConflict("Coupon reservation is unavailable or has changed.")
         return binding, created
+
+
+def reserve_coupon_for_charge(
+    *, coupon_id: UUID, owner: Account, profile_id: UUID, operation_id: UUID,
+    charge_reference: UUID,
+) -> CouponChargeReservation:
+    """Reserve and bind synthetic capacity atomically, not a payment or activation."""
+    if not isinstance(charge_reference, UUID):
+        raise ValueError("Charge reference must be a UUID.")
+    with transaction.atomic():
+        reservation, reservation_created = reserve_coupon_use(
+            coupon_id=coupon_id, owner=owner, profile_id=profile_id, operation_id=operation_id
+        )
+        binding, binding_created = bind_coupon_charge(
+            owner=owner, reservation_id=reservation.pk, charge_reference=charge_reference
+        )
+        return CouponChargeReservation(
+            reservation=reservation,
+            binding=binding,
+            reservation_created=reservation_created,
+            binding_created=binding_created,
+        )

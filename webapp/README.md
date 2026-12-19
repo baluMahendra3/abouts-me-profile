@@ -93,10 +93,11 @@ anti-enumeration and public authentication safeguards are designed.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
 Separate internal address storage supports a point-in-time availability check
-and transaction-bound reservation for synthetic profiles. It is not connected
-to the public checker or publication and does not authorize access. Address
-changes, route conflicts, release, retention and PostgreSQL concurrency remain
-unverified; do not use it for real reservations.
+and transaction-bound reservation and confirmed address changes for synthetic
+profiles. It is not connected to the public checker or publication and does not
+authorize access. Customer warnings, publication-state checks, route conflicts,
+retention and PostgreSQL concurrency remain open; do not use it for real
+reservations.
 
 ## Local setup (PowerShell)
 

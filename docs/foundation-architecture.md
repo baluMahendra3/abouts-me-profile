@@ -35,8 +35,12 @@ microservices or speculative data models are introduced here.
   name, but it does not authorize or publish a profile or prove that its
   caller's transaction does so. It must not be used for real reservations until
   the complete publication flow, route conflicts, reserved-name policy and
-  PostgreSQL concurrency behavior are verified. Changes, address release and
-  retention handling are not implemented. Rolling back its migration would
+  PostgreSQL concurrency behavior are verified. An internal change operation
+  requires the expected current name and explicit release confirmation; it
+  releases the old name only on transaction commit. It has no customer warning,
+  publication-state checks or search-index updates, and retries must recheck
+  the current name. Expiry and retention handling are not implemented.
+  Rolling back its migration would
   discard reservations and requires a backup and appropriate approval.
 - Template examples offer a temporary text preview. Submitted text is rendered
   for that response, not stored by the application, and responses are marked

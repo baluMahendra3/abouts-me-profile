@@ -10,8 +10,10 @@ from django.test import TestCase, TransactionTestCase
 
 from core.address_reservations import (
     AddressConflict,
+    AddressReleaseConfirmationRequired,
     AddressUnavailable,
     address_is_available,
+    change_reserved_address,
     reserve_for_publication,
 )
 from core.models import Account, Profile, ProfileAddress
@@ -96,6 +98,81 @@ class AddressReservationTests(TestCase):
             with self.subTest(name=name), self.assertRaises(IntegrityError), transaction.atomic():
                 ProfileAddress.objects.create(profile=profile, name=name)
 
+    def test_change_requires_explicit_confirmation_and_matching_old_address(self):
+        with transaction.atomic():
+            reserve_for_publication(owner=self.owner, profile_id=self.profile.pk, name="old-name")
+        for expected, confirmed, error in (
+            ("old-name", False, AddressReleaseConfirmationRequired),
+            ("old-name", 1, AddressReleaseConfirmationRequired),
+            ("stale-name", True, AddressConflict),
+        ):
+            with self.subTest(expected=expected, confirmed=confirmed):
+                with self.assertRaises(error), transaction.atomic():
+                    change_reserved_address(
+                        owner=self.owner, profile_id=self.profile.pk,
+                        expected_name=expected, new_name="new-name", confirm_release=confirmed,
+                    )
+        self.assertFalse(address_is_available("old-name"))
+        self.assertTrue(address_is_available("new-name"))
+        with transaction.atomic():
+            changed = change_reserved_address(
+                owner=self.owner, profile_id=self.profile.pk,
+                expected_name="OLD-NAME", new_name="NEW-NAME", confirm_release=True,
+            )
+        self.assertEqual(changed.name, "new-name")
+        self.assertTrue(address_is_available("old-name"))
+        self.assertFalse(address_is_available("new-name"))
+
+    def test_unavailable_change_and_rollback_preserve_the_old_address(self):
+        other = Profile.objects.create(owner=self.owner)
+        with transaction.atomic():
+            reserve_for_publication(owner=self.owner, profile_id=self.profile.pk, name="old-name")
+            reserve_for_publication(owner=self.owner, profile_id=other.pk, name="taken-name")
+        with self.assertRaises(AddressUnavailable), transaction.atomic():
+            change_reserved_address(
+                owner=self.owner, profile_id=self.profile.pk, expected_name="old-name",
+                new_name="taken-name", confirm_release=True,
+            )
+        with self.assertRaisesMessage(RuntimeError, "synthetic failure"), transaction.atomic():
+            change_reserved_address(
+                owner=self.owner, profile_id=self.profile.pk, expected_name="old-name",
+                new_name="new-name", confirm_release=True,
+            )
+            raise RuntimeError("synthetic failure")
+        self.assertEqual(ProfileAddress.objects.get(profile=self.profile).name, "old-name")
+        self.assertTrue(address_is_available("new-name"))
+
+    def test_change_rejects_other_owner_and_same_name_is_a_noop(self):
+        with transaction.atomic():
+            original = reserve_for_publication(
+                owner=self.owner, profile_id=self.profile.pk, name="old-name"
+            )
+            same = change_reserved_address(
+                owner=self.owner, profile_id=self.profile.pk,
+                expected_name="old-name", new_name="OLD-NAME", confirm_release=False,
+            )
+        self.assertEqual(original.pk, same.pk)
+        other = Account.objects.create()
+        with self.assertRaises(AddressConflict), transaction.atomic():
+            change_reserved_address(
+                owner=other, profile_id=self.profile.pk, expected_name="old-name",
+                new_name="new-name", confirm_release=True,
+            )
+        self.assertFalse(address_is_available("old-name"))
+
+    def test_change_does_not_hide_unrelated_database_failure(self):
+        with transaction.atomic():
+            reserve_for_publication(owner=self.owner, profile_id=self.profile.pk, name="old-name")
+        with patch.object(
+            ProfileAddress, "save", side_effect=IntegrityError("synthetic")
+        ), self.assertRaisesMessage(IntegrityError, "synthetic"), transaction.atomic():
+            change_reserved_address(
+                owner=self.owner, profile_id=self.profile.pk, expected_name="old-name",
+                new_name="new-name", confirm_release=True,
+            )
+        self.assertEqual(ProfileAddress.objects.get(profile=self.profile).name, "old-name")
+        self.assertTrue(address_is_available("new-name"))
+
 
 class AddressTransactionTests(TransactionTestCase):
     def test_reservation_requires_an_outer_transaction(self):
@@ -104,6 +181,15 @@ class AddressTransactionTests(TransactionTestCase):
         with self.assertRaisesMessage(RuntimeError, "outer transaction"):
             reserve_for_publication(owner=owner, profile_id=profile.pk, name="my-example")
         self.assertFalse(ProfileAddress.objects.exists())
+
+    def test_change_requires_an_outer_transaction(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        with self.assertRaisesMessage(RuntimeError, "outer transaction"):
+            change_reserved_address(
+                owner=owner, profile_id=profile.pk, expected_name="old-name",
+                new_name="new-name", confirm_release=True,
+            )
 
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
@@ -156,3 +242,39 @@ class AddressReservationConcurrencyTests(TransactionTestCase):
             ids = [future.result(timeout=30) for future in futures]
         self.assertEqual(ids[0], ids[1])
         self.assertEqual(ProfileAddress.objects.filter(profile=profile).count(), 1)
+
+    def test_competing_changes_keep_loser_original_address(self):
+        owner = Account.objects.create()
+        profiles = [Profile.objects.create(owner=owner) for _ in range(2)]
+        for index, profile in enumerate(profiles):
+            with transaction.atomic():
+                reserve_for_publication(
+                    owner=owner, profile_id=profile.pk, name=f"old-name-{index}"
+                )
+        barrier = Barrier(2)
+
+        def change(index, profile_id):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    with transaction.atomic():
+                        change_reserved_address(
+                            owner=owner, profile_id=profile_id,
+                            expected_name=f"old-name-{index}", new_name="new-name",
+                            confirm_release=True,
+                        )
+                    return "changed"
+                except AddressUnavailable:
+                    return "unavailable"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(change, index, profile.pk) for index, profile in enumerate(profiles)]
+            results = [future.result(timeout=30) for future in futures]
+        self.assertCountEqual(results, ["changed", "unavailable"])
+        winner = results.index("changed")
+        loser = 1 - winner
+        self.assertEqual(ProfileAddress.objects.get(profile=profiles[winner]).name, "new-name")
+        self.assertEqual(ProfileAddress.objects.get(profile=profiles[loser]).name, f"old-name-{loser}")

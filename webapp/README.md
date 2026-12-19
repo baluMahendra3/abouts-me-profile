@@ -36,8 +36,9 @@ saves. It also stores an ordered selection of up to five Economy sections and
 their custom names without deleting existing draft text or hidden names.
 Section names use a provisional 100-character limit. Existing drafts start
 with no selected sections or custom names; section editing is not connected to
-a customer interface. About, Services and Achievements text is not stored by
-the draft foundation.
+a customer interface. Internal revision-checked drafts can store About, Services
+and Achievements text, including hidden text, with a provisional 2,000-character
+limit per section. The temporary example does not save to these drafts.
 Internal drafts can retain a preset and custom search title/description.
 Without custom values, search metadata is derived from profile text and
 limited to 60 and 200 characters respectively. These draft settings are not
@@ -55,7 +56,8 @@ Internal profile records can capture revision-checked draft snapshots without
 publishing or changing the draft. A selected snapshot can restore a draft if
 the account has none; an existing draft is returned unchanged. Snapshot capture
 accepts an operation ID for safe retries; this does not make publication or
-payment idempotent. Snapshots can contain unselected draft text and must not be
+payment idempotent. Version 1 snapshots restore empty section text; version 2
+retains it. Snapshots can contain unselected draft text and must not be
 served directly. An internal owner-scoped preview projects only selected
 sections, but is not a public profile. Publication authorization, payment,
 visibility and customer-data safeguards are not implemented.

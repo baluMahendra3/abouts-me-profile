@@ -8,6 +8,7 @@ from django.db.models import Max
 
 from core.drafts import (
     draft_search_metadata,
+    draft_section_texts,
     draft_sections,
     validate_draft_content,
     validate_draft_content_for_publication,
@@ -22,6 +23,7 @@ SNAPSHOT_FIELDS = frozenset(
         "search_title_override", "search_description_override",
     }
 )
+SNAPSHOT_V2_FIELDS = SNAPSHOT_FIELDS | {"section_texts"}
 
 
 class SnapshotSectionPreview(TypedDict):
@@ -107,11 +109,12 @@ def capture_profile_snapshot(
         sequence = 1 if latest is None else latest + 1
         data = deepcopy(
             {
-                "schema_version": 1,
+                "schema_version": 2,
                 "content": draft.content,
                 "template_slug": draft.template_slug,
                 "section_order": draft.section_order,
                 "section_titles": draft.section_titles,
+                "section_texts": draft.section_texts,
                 "appearance_preset": draft.appearance_preset,
                 "search_title": search_title,
                 "search_description": search_description,
@@ -173,6 +176,7 @@ def open_draft_from_snapshot(
                 "template_slug": candidate.template_slug,
                 "section_order": candidate.section_order,
                 "section_titles": candidate.section_titles,
+                "section_texts": candidate.section_texts,
                 "appearance_preset": candidate.appearance_preset,
                 "search_title": candidate.search_title,
                 "search_description": candidate.search_description,
@@ -183,11 +187,13 @@ def open_draft_from_snapshot(
 def _snapshot_candidate(
     *, owner: Account, profile: Profile, data: object
 ) -> tuple[Draft, dict[str, str]]:
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int:
+        raise ValidationError("Snapshot data is invalid.")
+    version = data["schema_version"]
     if (
-        not isinstance(data, dict)
-        or set(data) != SNAPSHOT_FIELDS
-        or type(data["schema_version"]) is not int
-        or data["schema_version"] != 1
+        (version == 1 and set(data) != SNAPSHOT_FIELDS)
+        or (version == 2 and set(data) != SNAPSHOT_V2_FIELDS)
+        or version not in (1, 2)
     ):
         raise ValidationError("Snapshot data is invalid.")
     candidate = Draft(
@@ -197,6 +203,7 @@ def _snapshot_candidate(
         template_slug=data["template_slug"],
         section_order=deepcopy(data["section_order"]),
         section_titles=deepcopy(data["section_titles"]),
+        section_texts=deepcopy(data["section_texts"]) if version == 2 else {},
         appearance_preset=data["appearance_preset"],
         search_title=data["search_title_override"],
         search_description=data["search_description_override"],
@@ -230,11 +237,12 @@ def preview_profile_snapshot(
         if candidate.template_slug is None:
             raise ValidationError("Snapshot data is invalid.")
         search_title, search_description = draft_search_metadata(candidate)
+        section_texts = draft_section_texts(candidate)
         sections = [
             SnapshotSectionPreview(
                 slug=slug,
                 title=title,
-                text=content["custom_text"] if slug == "custom" else "",
+                text=content["custom_text"] if slug == "custom" else section_texts.get(slug, ""),
             )
             for slug, title in draft_sections(candidate)
         ]

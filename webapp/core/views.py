@@ -10,7 +10,9 @@ from core.catalog import (
     DEFAULT_ECONOMY_APPEARANCE,
     ECONOMY_APPEARANCE_PRESETS,
     ECONOMY_SECTIONS,
+    ECONOMY_TEXT_SECTION_SLUGS,
     MAX_ECONOMY_SECTIONS,
+    MAX_SECTION_TEXT_LENGTH,
     MAX_SECTION_TITLE_LENGTH,
     TEMPLATES,
     find_template,
@@ -142,12 +144,13 @@ def try_template(request, slug):
         help_text="Up to 200 characters. Used only when custom description is selected.",
     )
     for slug, label in ECONOMY_SECTIONS:
-        if slug in ("about", "services", "achievements"):
+        if slug in ECONOMY_TEXT_SECTION_SLUGS:
             form.fields[f"{slug}_text"] = forms.CharField(
-                max_length=2000, required=False, strip=False, label=f"{label} section text",
+                max_length=MAX_SECTION_TEXT_LENGTH, required=False, strip=False,
+                label=f"{label} section text",
                 widget=forms.Textarea(attrs={"rows": 4}),
                 help_text=(
-                    f"Up to 2,000 characters in this temporary example. "
+                    f"Up to {MAX_SECTION_TEXT_LENGTH:,} characters in this temporary example. "
                     f"Spaces count. Shown when {label} is selected."
                 ),
             )

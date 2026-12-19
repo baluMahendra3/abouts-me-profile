@@ -30,6 +30,7 @@ class Draft(models.Model):
     template_slug = models.CharField(max_length=100, null=True, blank=True)
     section_order = models.JSONField(default=list)
     section_titles = models.JSONField(default=dict)
+    section_texts = models.JSONField(default=dict)
     search_title = models.CharField(max_length=MAX_SEARCH_TITLE_LENGTH, null=True, blank=True)
     search_description = models.CharField(
         max_length=MAX_SEARCH_DESCRIPTION_LENGTH, null=True, blank=True

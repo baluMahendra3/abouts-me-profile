@@ -28,6 +28,7 @@ from core.drafts import (
     rename_draft_section,
     save_draft,
     set_draft_appearance,
+    set_draft_section_text,
     select_draft_sections,
     set_draft_search_metadata,
     switch_draft_template,
@@ -116,6 +117,59 @@ class DraftStorageTests(TestCase):
         self.assertEqual(draft.appearance_preset, "forest")
         self.assertEqual(draft.content, updated)
         self.assertEqual(draft.template_slug, "professional-modern")
+
+    def test_section_text_survives_selection_and_template_changes(self):
+        content = {**self.content, "profile_type": "professional", "role_or_category": "Example"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="professional-classic")
+        revision = set_draft_section_text(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            section="about", text="About text",
+        )
+        revision = set_draft_section_text(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            section="services", text="Hidden services",
+        )
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision, sections=["about"]
+        )
+        switch_draft_template(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            template_slug="professional-modern",
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_texts, {"about": "About text", "services": "Hidden services"})
+        self.assertEqual(draft.section_order, ["about"])
+
+    def test_invalid_or_stale_section_text_does_not_change_draft(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        revision = set_draft_section_text(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            section="about", text="a" * 2000,
+        )
+        for section, text in (("about", "a" * 2001), ("about", None), ("custom", "text")):
+            with self.subTest(section=section), self.assertRaises(ValidationError):
+                set_draft_section_text(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+                    section=section, text=text,
+                )
+        other = Account.objects.create()
+        for owner, expected in ((self.owner, 0), (other, revision)):
+            with self.subTest(owner=owner.pk), self.assertRaises(DraftWriteConflict):
+                set_draft_section_text(
+                    owner=owner, draft_id=draft.pk, expected_revision=expected,
+                    section="about", text="Changed",
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_texts, {"about": "a" * 2000})
+        self.assertEqual(draft.revision, revision)
+
+    def test_invalid_stored_section_text_blocks_content_validation(self):
+        draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        Draft.objects.filter(pk=draft.pk).update(section_texts={"about": "x" * 2001})
+        with self.assertRaises(ValidationError):
+            validate_draft_content_for_publication(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0
+            )
 
     def test_appearance_rejects_invalid_or_unauthorized_writes(self):
         draft = create_draft(owner=self.owner, content=self.content)

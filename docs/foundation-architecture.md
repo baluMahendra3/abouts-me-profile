@@ -60,13 +60,17 @@ microservices or speculative data models are introduced here.
   Internal revision-checked operations store an ordered selection of up to
   five distinct Economy section types and custom section names. Removing a
   selection does not delete draft text or the hidden section's custom name.
+  Drafts can also store About, Services and Achievements text without discarding
+  unselected text. Their 2,000-character limit is provisional and requires
+  confirmation before customer use.
   The provisional section-name limit is 100 characters, counting spaces; confirm
   this rule before customer use. Existing drafts receive empty selections and
   custom names rather than inferred choices. The selection and public example
-  use the same section catalog and limit. Per-section content, saved-profile UI
+  use the same section catalog and limit. Other per-section content, saved-profile UI
   and publication rules remain open. Rolling back the section-order or
   section-title migrations would discard saved choices or names and requires
-  a backup and appropriate approval.
+  a backup and appropriate approval. Rolling back the section-text migration
+  would likewise discard saved text.
 - Internal drafts can retain a provisional Economy font/color preset and
   optional search title and description overrides. Without an override, the
   metadata is derived from draft title and description, truncated to 60 and
@@ -105,14 +109,15 @@ microservices or speculative data models are introduced here.
   snapshot to a draft bound to its profile; an existing draft is returned
   unchanged. Automatic search values and explicit overrides remain distinct.
   The service validates snapshot structure and content before creating a draft;
-  only schema version 1 is supported. Snapshot capture uses a caller-supplied
+  schema versions 1 and 2 are supported; version 1 restores empty section text.
+  Snapshot capture uses a caller-supplied
   operation UUID: retrying the same profile, draft and revision returns the
   original snapshot, while reuse for different inputs is rejected. Legacy
   snapshots without an operation ID cannot be retried this way. This does not
   make publication or payment idempotent. Snapshots can contain hidden or
   unselected draft text and must never be served directly. An internal
   owner-scoped preview validates the snapshot and returns only selected
-  sections; it excludes a general profile's role and unselected custom text.
+  sections; it excludes a general profile's role and unselected section text.
   This projection is not a public route, authorization decision or publication.
   Snapshots are not database-immutable and have no publication pointer,
   payment or identity authorization, public route, media support or
@@ -215,8 +220,8 @@ temporary preview and internal draft store use incomplete mode; this is not an
 authorization or publication gate:
 administrator-configurable categories, field rules, section limits, storage
 and revalidation at publication remain to be designed and implemented. The
-draft store currently supports only the initial text fields, ordered section
-selection, section renaming and same-category template selection; it rejects unknown
+draft store currently supports the initial text fields, ordered section
+selection, section renaming, three section-text fields and same-category template selection; it rejects unknown
 fields rather than silently discarding them. Saves must include every supported
 field, even when empty, so a partial request cannot erase omitted content. Apart
 from the internal review-date helpers above, it does not yet support editing

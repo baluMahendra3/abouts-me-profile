@@ -9,6 +9,8 @@ from core.catalog import (
     ECONOMY_APPEARANCE_PRESETS,
     ECONOMY_SECTION_SLUGS,
     ECONOMY_SECTIONS,
+    ECONOMY_TEXT_SECTION_SLUGS,
+    MAX_SECTION_TEXT_LENGTH,
     MAX_SECTION_TITLE_LENGTH,
     find_template,
 )
@@ -62,7 +64,7 @@ def _draft_at_revision(*, owner: Account, draft_id: UUID, expected_revision: int
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValueError("Expected revision must be a non-negative integer.")
     draft = Draft.objects.only(
-        "content", "template_slug", "section_order", "section_titles",
+        "content", "template_slug", "section_order", "section_titles", "section_texts",
         "search_title", "search_description", "appearance_preset",
     ).filter(
         pk=draft_id, owner_id=owner.pk, revision=expected_revision
@@ -185,6 +187,34 @@ def rename_draft_section(
     )
 
 
+def draft_section_texts(draft: Draft) -> dict[str, str]:
+    texts = draft.section_texts
+    if not isinstance(texts, dict) or any(
+        not isinstance(slug, str)
+        or slug not in ECONOMY_TEXT_SECTION_SLUGS
+        or not isinstance(text, str)
+        or len(text) > MAX_SECTION_TEXT_LENGTH
+        for slug, text in texts.items()
+    ):
+        raise ValidationError("Stored section text is invalid.")
+    return dict(texts)
+
+
+def set_draft_section_text(
+    *, owner: Account, draft_id: UUID, expected_revision: int, section: str, text: str
+) -> int:
+    if not isinstance(section, str) or section not in ECONOMY_TEXT_SECTION_SLUGS:
+        raise ValidationError("Choose a supported text section.")
+    if not isinstance(text, str) or len(text) > MAX_SECTION_TEXT_LENGTH:
+        raise ValidationError(f"Section text must be at most {MAX_SECTION_TEXT_LENGTH} characters.")
+    draft = _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    texts = draft_section_texts(draft)
+    texts[section] = text
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision, section_texts=texts
+    )
+
+
 def draft_search_metadata(draft: Draft) -> tuple[str, str]:
     content = _validated_content(draft.content)
     return resolve_search_metadata(
@@ -228,6 +258,7 @@ def validate_draft_content(draft: Draft) -> dict[str, str]:
         raise ValidationError({"template_slug": "Choose a template."})
     _validate_template(draft.template_slug, content["profile_type"])
     draft_sections(draft)
+    draft_section_texts(draft)
     draft_search_metadata(draft)
     _validated_appearance(draft.appearance_preset)
     return content

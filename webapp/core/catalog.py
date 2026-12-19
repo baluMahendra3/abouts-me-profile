@@ -9,6 +9,8 @@ ECONOMY_SECTIONS = (
 ECONOMY_SECTION_SLUGS = frozenset(slug for slug, _ in ECONOMY_SECTIONS)
 MAX_ECONOMY_SECTIONS = 5
 MAX_SECTION_TITLE_LENGTH = 100
+ECONOMY_TEXT_SECTION_SLUGS = frozenset({"about", "services", "achievements"})
+MAX_SECTION_TEXT_LENGTH = 2000
 ECONOMY_APPEARANCE_PRESETS = (
     ("template-default", "Template default"),
     ("forest", "Forest"),

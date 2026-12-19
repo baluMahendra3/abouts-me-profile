@@ -18,6 +18,7 @@ from core.drafts import (
     save_draft,
     select_draft_sections,
     set_draft_appearance,
+    set_draft_section_text,
     set_draft_search_metadata,
 )
 from core.models import Account, Draft, Profile, ProfileSnapshot
@@ -98,11 +99,12 @@ class ProfileSnapshotTests(TestCase):
         self.assertEqual(snapshot.profile_id, self.profile.pk)
         self.assertEqual(snapshot.source_draft_id, self.draft.pk)
         self.assertEqual(snapshot.source_revision, revision)
-        self.assertEqual(snapshot.data["schema_version"], 1)
+        self.assertEqual(snapshot.data["schema_version"], 2)
         self.assertEqual(snapshot.data["content"], self.content)
         self.assertEqual(snapshot.data["template_slug"], "general-simple")
         self.assertEqual(snapshot.data["section_order"], ["about", "custom"])
         self.assertEqual(snapshot.data["section_titles"], {"about": "Our story"})
+        self.assertEqual(snapshot.data["section_texts"], {})
         self.assertEqual(snapshot.data["appearance_preset"], "forest")
         self.assertEqual(snapshot.data["search_title"], "Search title")
         self.assertEqual(snapshot.data["search_description"], "Synthetic description")
@@ -161,6 +163,29 @@ class ProfileSnapshotTests(TestCase):
         self.assertEqual(preview["title"], "Synthetic title")
         self.assertEqual(preview["description"], "Synthetic description")
 
+    def test_section_text_snapshot_preview_excludes_unselected_sections(self):
+        revision = set_draft_section_text(
+            owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+            section="about", text="Visible about",
+        )
+        revision = set_draft_section_text(
+            owner=self.owner, draft_id=self.draft.pk, expected_revision=revision,
+            section="services", text="Hidden services",
+        )
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=self.draft.pk, expected_revision=revision, sections=["about"]
+        )
+        snapshot = capture_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, draft_id=self.draft.pk,
+            expected_revision=revision, operation_id=uuid4(),
+        )
+        preview = preview_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, snapshot_id=snapshot.pk
+        )
+        self.assertEqual(preview["sections"], [{"slug": "about", "title": "About", "text": "Visible about"}])
+        self.assertNotIn("Hidden services", json.dumps(preview))
+        self.assertEqual(snapshot.data["section_texts"]["services"], "Hidden services")
+
     def test_preview_preserves_selected_order_names_and_empty_sections(self):
         revision = select_draft_sections(
             owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
@@ -218,7 +243,7 @@ class ProfileSnapshotTests(TestCase):
             preview_profile_snapshot(
                 owner=other, profile_id=self.profile.pk, snapshot_id=snapshot.pk
             )
-        snapshot.data["schema_version"] = 2
+        snapshot.data["schema_version"] = 3
         snapshot.save(update_fields=["data"])
         with self.assertRaises(ValidationError):
             preview_profile_snapshot(
@@ -344,6 +369,7 @@ class ProfileSnapshotTests(TestCase):
         self.assertEqual(draft.content, self.content)
         self.assertEqual(draft.section_order, ["about", "custom"])
         self.assertEqual(draft.section_titles, {"about": "Our story"})
+        self.assertEqual(draft.section_texts, {})
         self.assertEqual(draft.appearance_preset, "forest")
         self.assertIsNone(draft.search_title)
         self.assertEqual(draft.search_description, "Custom search description")
@@ -356,6 +382,20 @@ class ProfileSnapshotTests(TestCase):
         snapshot.refresh_from_db()
         self.assertEqual(draft_search_metadata(draft), ("Changed title", "Custom search description"))
         self.assertEqual(snapshot.data["content"]["title"], "Synthetic title")
+
+    def test_version_two_snapshot_restores_selected_and_hidden_section_text(self):
+        owner = Account.objects.create()
+        profile = create_profile(owner=owner)
+        snapshot = synthetic_snapshot(profile=profile, content=self.content)
+        snapshot.data["schema_version"] = 2
+        snapshot.data["section_texts"] = {"about": "About", "services": "Hidden services"}
+        snapshot.save(update_fields=["data"])
+        draft, created = open_draft_from_snapshot(
+            owner=owner, profile_id=profile.pk, snapshot_id=snapshot.pk
+        )
+        self.assertTrue(created)
+        self.assertEqual(draft.section_texts, {"about": "About", "services": "Hidden services"})
+        self.assertEqual(draft.section_order, ["about", "custom"])
 
     def test_snapshot_restore_rejects_other_owner_and_malformed_data(self):
         owner = Account.objects.create()
@@ -373,7 +413,11 @@ class ProfileSnapshotTests(TestCase):
 
     def test_snapshot_restore_rejects_inconsistent_or_unknown_schema(self):
         for change in (
+            {"schema_version": 3},
             {"schema_version": 2},
+            {"schema_version": 2, "section_texts": {"unknown": "Invalid"}},
+            {"schema_version": 2, "section_texts": {"about": "x" * 2001}},
+            {"schema_version": 2, "section_texts": []},
             {"search_title": "Inconsistent title"},
             {"unexpected": "value"},
         ):
@@ -492,6 +536,48 @@ class ProfileSnapshotConcurrencyTests(TransactionTestCase):
             self.assertEqual(snapshot.source_revision, 0)
             self.assertEqual(snapshot.data["content"]["title"], "Synthetic title")
         else:
+            self.assertFalse(ProfileSnapshot.objects.filter(profile=self.profile).exists())
+
+    def test_snapshot_and_section_edit_never_mix_revisions(self):
+        barrier = Barrier(2)
+
+        def capture():
+            return capture_profile_snapshot(
+                owner=self.owner, profile_id=self.profile.pk,
+                draft_id=self.draft.pk, expected_revision=0, operation_id=uuid4(),
+            )
+
+        def save():
+            return set_draft_section_text(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                section="about", text="New text",
+            )
+
+        def run(action):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    return "success", action()
+                except ProfileSnapshotConflict:
+                    return "conflict", None
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            snapshot_future = pool.submit(run, capture)
+            save_future = pool.submit(run, save)
+            snapshot_result = snapshot_future.result(timeout=30)
+            save_result = save_future.result(timeout=30)
+        self.assertEqual(save_result[0], "success")
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.section_texts, {"about": "New text"})
+        if snapshot_result[0] == "success":
+            snapshot = ProfileSnapshot.objects.get(profile=self.profile)
+            self.assertEqual(snapshot.source_revision, 0)
+            self.assertEqual(snapshot.data["section_texts"], {})
+        else:
+            self.assertEqual(snapshot_result[0], "conflict")
             self.assertFalse(ProfileSnapshot.objects.filter(profile=self.profile).exists())
 
     def test_concurrent_restore_creates_only_one_draft(self):

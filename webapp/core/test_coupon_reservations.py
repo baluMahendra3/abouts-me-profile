@@ -11,8 +11,15 @@ from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from core.coupon_calculation import CouponNotEligible
-from core.coupon_reservations import CouponConflict, reserve_coupon_use
-from core.models import Account, Coupon, CouponEligibleAccount, CouponReservation, Profile
+from core.coupon_reservations import CouponConflict, bind_coupon_charge, reserve_coupon_use
+from core.models import (
+    Account,
+    Coupon,
+    CouponChargeBinding,
+    CouponEligibleAccount,
+    CouponReservation,
+    Profile,
+)
 
 
 class CouponReservationTests(TestCase):
@@ -131,6 +138,85 @@ class CouponReservationTests(TestCase):
             )
         self.assertFalse(CouponReservation.objects.exists())
 
+    def test_one_logical_charge_can_bind_only_one_reservation(self):
+        first, _ = reserve_coupon_use(
+            coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=uuid4(),
+        )
+        other_coupon = Coupon.objects.create()
+        second, _ = reserve_coupon_use(
+            coupon_id=other_coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=uuid4(),
+        )
+        charge = uuid4()
+        with transaction.atomic():
+            binding, created = bind_coupon_charge(
+                owner=self.owner, reservation_id=first.pk, charge_reference=charge
+            )
+            retry, retried = bind_coupon_charge(
+                owner=self.owner, reservation_id=first.pk, charge_reference=charge
+            )
+        self.assertTrue(created)
+        self.assertFalse(retried)
+        self.assertEqual(binding.pk, retry.pk)
+        with self.assertRaises(CouponConflict), transaction.atomic():
+            bind_coupon_charge(owner=self.owner, reservation_id=second.pk, charge_reference=charge)
+        with self.assertRaises(CouponConflict), transaction.atomic():
+            bind_coupon_charge(owner=self.owner, reservation_id=first.pk, charge_reference=uuid4())
+        self.assertEqual(CouponChargeBinding.objects.count(), 1)
+
+    def test_binding_requires_owner_and_rolls_back_with_outer_transaction(self):
+        reservation, _ = reserve_coupon_use(
+            coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=uuid4(),
+        )
+        with self.assertRaises(CouponConflict), transaction.atomic():
+            bind_coupon_charge(
+                owner=Account.objects.create(), reservation_id=reservation.pk,
+                charge_reference=uuid4(),
+            )
+        with self.assertRaises(CouponConflict), transaction.atomic():
+            bind_coupon_charge(
+                owner=Account(pk=None), reservation_id=reservation.pk, charge_reference=uuid4()
+            )
+        with self.assertRaises(ValueError), transaction.atomic():
+            bind_coupon_charge(
+                owner=self.owner, reservation_id=reservation.pk, charge_reference=None
+            )
+        with self.assertRaisesMessage(RuntimeError, "synthetic"), transaction.atomic():
+            bind_coupon_charge(
+                owner=self.owner, reservation_id=reservation.pk, charge_reference=uuid4()
+            )
+            raise RuntimeError("synthetic")
+        self.assertFalse(CouponChargeBinding.objects.exists())
+
+    def test_binding_write_failure_is_not_reported_as_success(self):
+        reservation, _ = reserve_coupon_use(
+            coupon_id=self.coupon.pk, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=uuid4(),
+        )
+        with patch.object(QuerySet, "create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"), transaction.atomic():
+                bind_coupon_charge(
+                    owner=self.owner, reservation_id=reservation.pk, charge_reference=uuid4()
+                )
+        self.assertFalse(CouponChargeBinding.objects.exists())
+
+
+class CouponChargeBindingTransactionTests(TransactionTestCase):
+    def test_binding_requires_an_outer_transaction(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        coupon = Coupon.objects.create()
+        reservation, _ = reserve_coupon_use(
+            coupon_id=coupon.pk, owner=owner, profile_id=profile.pk, operation_id=uuid4()
+        )
+        with self.assertRaisesMessage(RuntimeError, "outer transaction"):
+            bind_coupon_charge(
+                owner=owner, reservation_id=reservation.pk, charge_reference=uuid4()
+            )
+        self.assertFalse(CouponChargeBinding.objects.exists())
+
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class CouponReservationConcurrencyTests(TransactionTestCase):
@@ -214,3 +300,37 @@ class CouponReservationConcurrencyTests(TransactionTestCase):
             outcomes = [future.result(timeout=30) for future in futures]
         self.assertCountEqual(outcomes, ["reserved", "conflict"])
         self.assertEqual(CouponReservation.objects.filter(operation_id=operation).count(), 1)
+
+    def test_competing_coupon_bindings_cannot_share_a_charge(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        coupons = [Coupon.objects.create() for _ in range(2)]
+        reservations = [
+            reserve_coupon_use(
+                coupon_id=coupon.pk, owner=owner, profile_id=profile.pk, operation_id=uuid4()
+            )[0]
+            for coupon in coupons
+        ]
+        charge = uuid4()
+        barrier = Barrier(2)
+
+        def bind(reservation_id):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    with transaction.atomic():
+                        bind_coupon_charge(
+                            owner=owner, reservation_id=reservation_id, charge_reference=charge
+                        )
+                    return "bound"
+                except CouponConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(bind, reservation.pk) for reservation in reservations]
+            outcomes = [future.result(timeout=30) for future in futures]
+        self.assertCountEqual(outcomes, ["bound", "conflict"])
+        self.assertEqual(CouponChargeBinding.objects.filter(charge_reference=charge).count(), 1)

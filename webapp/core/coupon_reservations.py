@@ -4,7 +4,14 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.coupon_calculation import validate_coupon_eligibility
-from core.models import Account, Coupon, CouponEligibleAccount, CouponReservation, Profile
+from core.models import (
+    Account,
+    Coupon,
+    CouponChargeBinding,
+    CouponEligibleAccount,
+    CouponReservation,
+    Profile,
+)
 
 
 class CouponConflict(Exception):
@@ -75,3 +82,36 @@ def reserve_coupon_use(
                 reservation, coupon_id=coupon.pk, owner_id=owner_id, profile_id=profile.pk
             )
         return reservation, created
+
+
+def bind_coupon_charge(
+    *, owner: Account, reservation_id: UUID, charge_reference: UUID
+) -> tuple[CouponChargeBinding, bool]:
+    """Bind synthetic capacity to one logical charge, not payment or activation."""
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError("Coupon charge binding requires an outer transaction.")
+    if not isinstance(charge_reference, UUID):
+        raise ValueError("Charge reference must be a UUID.")
+    if (
+        not isinstance(reservation_id, UUID)
+        or not isinstance(owner, Account)
+        or not isinstance(owner.pk, UUID)
+    ):
+        raise CouponConflict("Coupon reservation is unavailable or has changed.")
+    with transaction.atomic():
+        reservation = CouponReservation.objects.select_for_update().filter(
+            pk=reservation_id, owner_id=owner.pk
+        ).first()
+        if reservation is None:
+            raise CouponConflict("Coupon reservation is unavailable or has changed.")
+        existing = CouponChargeBinding.objects.filter(reservation=reservation).first()
+        if existing is not None:
+            if existing.charge_reference != charge_reference:
+                raise CouponConflict("Coupon reservation is unavailable or has changed.")
+            return existing, False
+        binding, created = CouponChargeBinding.objects.get_or_create(
+            charge_reference=charge_reference, defaults={"reservation": reservation}
+        )
+        if not created and binding.reservation_id != reservation.pk:
+            raise CouponConflict("Coupon reservation is unavailable or has changed.")
+        return binding, created

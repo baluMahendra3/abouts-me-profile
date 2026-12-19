@@ -108,8 +108,12 @@ microservices or speculative data models are introduced here.
   recovery, coupon codes, discount configuration, authorized administration,
   payment reconciliation and audit are not implemented. Direct database writes
   can bypass these service safeguards. This foundation has no public route and
-  must not be used for real coupons. Rolling back its migration would discard
-  records and requires a backup and appropriate approval.
+  must not be used for real coupons. A transaction-bound binding enforces one
+  reservation per synthetic logical charge reference and one charge per
+  reservation. The reference is not linked to a real charge or payment and
+  does not verify its ownership, amount or status; checkout must supply and
+  enforce a stable logical-charge identity before use. Rolling back these
+  migrations would discard records and requires backup and appropriate approval.
 - Internal Economy price records store amounts in paise with effective times.
   A migration seeds the initial INR 999 annual profile price, and a lookup
   selects the latest record effective at a supplied timezone-aware instant.

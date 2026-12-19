@@ -111,6 +111,15 @@ class CouponReservation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class CouponChargeBinding(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reservation = models.OneToOneField(
+        CouponReservation, on_delete=models.PROTECT, related_name="charge_binding"
+    )
+    charge_reference = models.UUIDField(unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class JourneyCheck(models.Model):
     journey = models.CharField(max_length=64)
     scheduled_at = models.DateTimeField()

@@ -57,8 +57,10 @@ not implemented. An internal transaction-bound binding prevents two synthetic
 reservations sharing one logical charge reference, but it does not verify a
 real payment or charge. Do not use this foundation for real coupons.
 Internal Economy price records have effective times and start with INR 999 per
-year. No authorized price management, audit, price lock, tax or checkout exists;
-these records must not be used for customer charges.
+year. An internal breakdown adds explicitly supplied tax and other fees without
+discounting them. It does not calculate tax or verify coupons. No authorized
+price management, audit, price lock or checkout exists; these helpers must not
+be used for customer charges.
 Internal journey-check bookkeeping can summarize synthetic five-minute UTC
 slots against the 99% target, without claiming a result when checks are missing.
 It can queue an undelivered event after two consecutive failures, processing

@@ -117,6 +117,9 @@ microservices or speculative data models are introduced here.
 - Internal Economy price records store amounts in paise with effective times.
   A migration seeds the initial INR 999 annual profile price, and a lookup
   selects the latest record effective at a supplied timezone-aware instant.
+  An internal breakdown adds explicitly supplied tax and domain, processing
+  and agent fees after applying a coupon only to the profile charge. It does
+  not calculate tax, establish coupon eligibility or produce a checkout quote.
   No authorized price-management interface, immutable audit history, quote
   locking, tax, country availability, payment or renewal-price notices exist.
   Do not use these records for customer charges. The seed migration is

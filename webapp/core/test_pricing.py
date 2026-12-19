@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from core.models import EconomyPrice
-from core.pricing import EconomyPriceUnavailable, economy_price_at
+from core.pricing import EconomyPriceUnavailable, calculate_checkout_breakdown, economy_price_at
 
 
 class EconomyPricingTests(TestCase):
@@ -36,3 +37,56 @@ class EconomyPricingTests(TestCase):
             EconomyPrice.objects.create(amount_paise=500, effective_at=instant)
         with self.assertRaises(IntegrityError), transaction.atomic():
             EconomyPrice.objects.create(amount_paise=-1, effective_at=instant + timedelta(seconds=1))
+
+
+class CheckoutBreakdownTests(SimpleTestCase):
+    def test_fixed_coupon_does_not_discount_tax_or_other_fees(self):
+        result = calculate_checkout_breakdown(
+            profile_price_paise=99900, fixed_discount_paise=150000, percentage_discount=None,
+            tax_paise=18000, domain_fee_paise=20000, processing_fee_paise=100, agent_fee_paise=200,
+        )
+        self.assertEqual(
+            (result.profile_price_paise, result.discount_paise, result.profile_charge_paise),
+            (99900, 99900, 0),
+        )
+        self.assertEqual(
+            (result.tax_paise, result.domain_fee_paise, result.processing_fee_paise,
+             result.agent_fee_paise, result.total_paise),
+            (18000, 20000, 100, 200, 38300),
+        )
+
+    def test_percentage_coupon_and_zero_total_are_calculated_exactly(self):
+        result = calculate_checkout_breakdown(
+            profile_price_paise=99900, fixed_discount_paise=None,
+            percentage_discount=Decimal("12.5"), tax_paise=15734, domain_fee_paise=0,
+            processing_fee_paise=0, agent_fee_paise=0,
+        )
+        self.assertEqual(
+            (result.discount_paise, result.profile_charge_paise, result.total_paise),
+            (12488, 87412, 103146),
+        )
+        zero = calculate_checkout_breakdown(
+            profile_price_paise=99900, fixed_discount_paise=99900, percentage_discount=None,
+            tax_paise=0, domain_fee_paise=0, processing_fee_paise=0, agent_fee_paise=0,
+        )
+        self.assertEqual(zero.total_paise, 0)
+
+    def test_invalid_fees_or_multiple_coupons_fail_explicitly(self):
+        values = {
+            "profile_price_paise": 99900,
+            "fixed_discount_paise": None,
+            "percentage_discount": None,
+            "tax_paise": 0,
+            "domain_fee_paise": 0,
+            "processing_fee_paise": 0,
+            "agent_fee_paise": 0,
+        }
+        for change in (
+            {"tax_paise": -1},
+            {"domain_fee_paise": True},
+            {"processing_fee_paise": 1.5},
+            {"agent_fee_paise": None},
+            {"fixed_discount_paise": 1, "percentage_discount": Decimal("1")},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                calculate_checkout_breakdown(**{**values, **change})

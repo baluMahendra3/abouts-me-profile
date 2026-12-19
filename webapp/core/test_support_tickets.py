@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
@@ -8,14 +9,17 @@ from django.core.exceptions import ValidationError
 from django.db import DatabaseError, IntegrityError, close_old_connections, connection, connections, transaction
 from django.db.models.query import QuerySet
 from django.test import TestCase, TransactionTestCase
+from django.utils import timezone
 
 from core.models import Account, Profile, SupportTicket, TicketNotification
 from core.support_tickets import (
     TicketConflict,
+    TicketListCursor,
     close_owned_ticket,
     create_ticket,
     get_owned_ticket,
     get_owned_ticket_updates,
+    list_owned_tickets,
     reopen_owned_ticket,
     set_owned_ticket_priority,
 )
@@ -197,6 +201,37 @@ class SupportTicketTests(TestCase):
         for owner in (self.owner, Account(pk=None)):
             with self.subTest(owner=owner.pk), self.assertRaises(TicketConflict):
                 get_owned_ticket_updates(owner=owner, ticket_id=guest.pk)
+
+    def test_owner_ticket_list_is_private_and_paginated_across_equal_timestamps(self):
+        tickets = [
+            SupportTicket(
+                owner=self.owner, operation_id=uuid4(), contact_email=self.values["contact_email"],
+                category=self.values["category"], description=self.values["description"],
+            )
+            for _ in range(52)
+        ]
+        SupportTicket.objects.bulk_create(tickets)
+        instant = timezone.now()
+        SupportTicket.objects.filter(owner=self.owner).update(created_at=instant)
+        other = Account.objects.create()
+        create_ticket(owner=other, profile_id=None, operation_id=uuid4(), **self.values)
+        create_ticket(owner=None, profile_id=None, operation_id=uuid4(), **self.values)
+        first = list_owned_tickets(owner=self.owner)
+        self.assertEqual(len(first.tickets), 50)
+        self.assertIsNotNone(first.next_cursor)
+        second = list_owned_tickets(owner=self.owner, before=first.next_cursor)
+        self.assertEqual(len(second.tickets), 2)
+        self.assertIsNone(second.next_cursor)
+        self.assertEqual(
+            {item.ticket_id for item in first.tickets + second.tickets},
+            {ticket.pk for ticket in tickets},
+        )
+
+    def test_ticket_list_rejects_invalid_owner_or_cursor(self):
+        with self.assertRaises(TicketConflict):
+            list_owned_tickets(owner=Account(pk=None))
+        with self.assertRaises(ValueError):
+            list_owned_tickets(owner=self.owner, before=TicketListCursor(datetime(2024, 1, 1), uuid4()))
 
     def test_notification_write_failure_rolls_back_ticket_creation_and_updates(self):
         with patch.object(TicketNotification.objects, "create", side_effect=DatabaseError("synthetic")):

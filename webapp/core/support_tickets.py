@@ -4,11 +4,14 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from core.models import Account, Profile, SupportTicket, TicketNotification
 from identity.email_verification import normalize_email
+
+
+TICKET_PAGE_SIZE = 50
 
 
 class TicketConflict(Exception):
@@ -28,6 +31,28 @@ class TicketUpdate:
 class TicketUpdatesPage:
     updates: tuple[TicketUpdate, ...]
     next_after_revision: int | None
+
+
+@dataclass(frozen=True)
+class TicketListCursor:
+    created_at: datetime
+    ticket_id: UUID
+
+
+@dataclass(frozen=True)
+class TicketSummary:
+    ticket_id: UUID
+    category: str
+    status: str
+    priority: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class TicketListPage:
+    tickets: tuple[TicketSummary, ...]
+    next_cursor: TicketListCursor | None
 
 
 def _validated_priority(priority: str) -> str:
@@ -117,6 +142,38 @@ def get_owned_ticket(*, owner: Account, ticket_id: UUID) -> SupportTicket:
     return ticket
 
 
+def list_owned_tickets(*, owner: Account, before: TicketListCursor | None = None) -> TicketListPage:
+    """List account-scoped tickets in bounded pages; callers must authenticate the owner."""
+    owner_id = _owner_id(owner)
+    if not Account.objects.filter(pk=owner_id).exists():
+        raise TicketConflict("Ticket account is unavailable.")
+    tickets = SupportTicket.objects.filter(owner_id=owner_id)
+    if before is not None:
+        if (
+            not isinstance(before, TicketListCursor)
+            or not isinstance(before.created_at, datetime)
+            or timezone.is_naive(before.created_at)
+            or not isinstance(before.ticket_id, UUID)
+        ):
+            raise ValueError("Ticket cursor must have a timezone-aware date and UUID.")
+        tickets = tickets.filter(
+            Q(created_at__lt=before.created_at)
+            | Q(created_at=before.created_at, pk__lt=before.ticket_id)
+        )
+    rows = list(
+        tickets.order_by("-created_at", "-id")
+        .values_list("id", "category", "status", "priority", "created_at", "updated_at")[
+            :TICKET_PAGE_SIZE + 1
+        ]
+    )
+    summaries = tuple(TicketSummary(*row) for row in rows[:TICKET_PAGE_SIZE])
+    next_cursor = (
+        TicketListCursor(created_at=summaries[-1].created_at, ticket_id=summaries[-1].ticket_id)
+        if len(rows) > TICKET_PAGE_SIZE else None
+    )
+    return TicketListPage(tickets=summaries, next_cursor=next_cursor)
+
+
 def get_owned_ticket_updates(
     *, owner: Account, ticket_id: UUID, after_revision: int = -1
 ) -> TicketUpdatesPage:
@@ -133,10 +190,12 @@ def get_owned_ticket_updates(
         rows = list(
             TicketNotification.objects.filter(ticket=ticket, revision__gt=after_revision)
             .order_by("revision")
-            .values_list("revision", "kind", "status", "priority", "created_at")[:51]
+            .values_list("revision", "kind", "status", "priority", "created_at")[
+                :TICKET_PAGE_SIZE + 1
+            ]
         )
-        updates = tuple(TicketUpdate(*row) for row in rows[:50])
-        next_after = updates[-1].revision if len(rows) > 50 else None
+        updates = tuple(TicketUpdate(*row) for row in rows[:TICKET_PAGE_SIZE])
+        next_after = updates[-1].revision if len(rows) > TICKET_PAGE_SIZE else None
         return TicketUpdatesPage(updates=updates, next_after_revision=next_after)
 
 

@@ -66,7 +66,7 @@ is not an automatic outage detector.
 Internal support-ticket storage supports synthetic account or guest requests,
 retry IDs, requester priority and limited account-owned status changes. The
 priority choices are provisional. Relevant writes queue undelivered notification
-events, and trusted callers can read account-owned events in bounded pages;
+events, and trusted callers can list account-owned tickets and events in bounded pages;
 older tickets are not backfilled. It is not a public ticket system:
 authentication, guest OTP, staff priority changes, notifications, attachments,
 retention and privacy safeguards are not implemented. Use synthetic data only.

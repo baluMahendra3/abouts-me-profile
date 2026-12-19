@@ -105,11 +105,15 @@ microservices or speculative data models are introduced here.
 - Internal availability bookkeeping can record a synthetic result once per
   journey and five-minute UTC slot. A summary counts expected, successful,
   failed and missing slots and applies the 99% threshold only when no slots
-  are missing. UTC reporting boundaries are provisional. This does not run
-  checks, detect missed schedules, send alerts, authorize reports or verify
-  payment-provider availability. Results are not tamper-proof; do not treat
-  them as operational monitoring. Rolling back its migration would discard
-  observations and requires a backup and appropriate approval.
+  are missing. A bounded, transactional processor queues an undelivered alert
+  after two consecutive failures and waits for missing slots; recovery allows
+  a later incident to create another alert. Callers must retry when more checks
+  are ready and handle gaps. UTC reporting boundaries are provisional. This
+  does not run checks, automatically detect missing schedules, deliver alerts,
+  authorize reports or verify payment-provider availability. Results are not
+  tamper-proof; do not treat them as operational monitoring. Rolling back its
+  migrations would discard observations and alerts and requires a backup and
+  appropriate approval.
 - An internal LCP helper compares synthetic, prefiltered measurements against
   the three-second/75% rule without rounding fractional milliseconds. Empty
   input yields no verdict. It collects no data and cannot establish that

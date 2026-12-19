@@ -52,7 +52,9 @@ year. No authorized price management, audit, price lock, tax or checkout exists;
 these records must not be used for customer charges.
 Internal journey-check bookkeeping can summarize synthetic five-minute UTC
 slots against the 99% target, without claiming a result when checks are missing.
-It does not run live checks, send alerts or provide authorized reports.
+It can queue an undelivered event after two consecutive failures, processing
+results in order and waiting for gaps. It does not run live checks, deliver
+alerts or provide authorized reports.
 An internal helper can calculate the three-second/75% LCP target for synthetic
 prefiltered samples; it collects no visitor data and does not establish that
 samples represent distinct slow-4G visits.

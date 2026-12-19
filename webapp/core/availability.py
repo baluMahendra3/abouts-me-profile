@@ -3,12 +3,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from fractions import Fraction
 
+from django.db import transaction
 from django.utils import timezone
 
-from core.models import JourneyCheck
+from core.models import JourneyCheck, JourneyFailureAlert, JourneyMonitor
 
 
 CHECK_INTERVAL = timedelta(minutes=5)
+MAX_PROCESS_BATCH = 288
 
 
 class CheckConflict(Exception):
@@ -23,6 +25,14 @@ class AvailabilitySummary:
     missing: int
     availability: Fraction | None
     meets_target: bool | None
+
+
+@dataclass(frozen=True)
+class CheckProcessingResult:
+    processed: int
+    next_slot: datetime
+    more_ready: bool
+    waiting_for_check: bool
 
 
 def _journey(value: str) -> str:
@@ -58,6 +68,55 @@ def record_journey_check(*, journey: str, scheduled_at: datetime, succeeded: boo
     if not created and check.succeeded is not succeeded:
         raise CheckConflict("A different result was already recorded for this slot.")
     return check
+
+
+def configure_journey_monitor(*, journey: str, start: datetime) -> JourneyMonitor:
+    """Set a synthetic monitoring start; this does not schedule checks."""
+    identifier = _journey(journey)
+    first = _slot(start)
+    if first > timezone.now():
+        raise ValueError("Monitoring cannot start in a future slot.")
+    monitor, created = JourneyMonitor.objects.get_or_create(
+        journey=identifier, defaults={"start_at": first, "next_slot": first}
+    )
+    if not created and monitor.start_at != first:
+        raise CheckConflict("Journey monitoring is already configured with another start.")
+    return monitor
+
+
+def process_journey_checks(*, journey: str) -> CheckProcessingResult:
+    """Process contiguous synthetic results and queue undelivered alert events."""
+    identifier = _journey(journey)
+    with transaction.atomic():
+        monitor = JourneyMonitor.objects.select_for_update().filter(journey=identifier).first()
+        if monitor is None:
+            raise CheckConflict("Journey monitoring is not configured.")
+        next_slot = _slot(monitor.next_slot)
+        now = timezone.now()
+        processed = 0
+        while processed < MAX_PROCESS_BATCH and next_slot <= now:
+            check = JourneyCheck.objects.filter(journey=identifier, scheduled_at=next_slot).first()
+            if check is None:
+                break
+            if check.succeeded:
+                monitor.consecutive_failures = 0
+            elif monitor.consecutive_failures < 2:
+                monitor.consecutive_failures += 1
+                if monitor.consecutive_failures == 2:
+                    JourneyFailureAlert.objects.create(monitor=monitor, triggered_at=next_slot)
+            processed += 1
+            next_slot += CHECK_INTERVAL
+        monitor.next_slot = next_slot
+        monitor.save(update_fields=["next_slot", "consecutive_failures"])
+        next_ready = next_slot <= now and JourneyCheck.objects.filter(
+            journey=identifier, scheduled_at=next_slot
+        ).exists()
+        return CheckProcessingResult(
+            processed=processed,
+            next_slot=next_slot,
+            more_ready=next_ready,
+            waiting_for_check=next_slot <= now and not next_ready,
+        )
 
 
 def availability_summary(*, journey: str, start: datetime, end: datetime) -> AvailabilitySummary:

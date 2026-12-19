@@ -83,6 +83,33 @@ class JourneyCheck(models.Model):
         ]
 
 
+class JourneyMonitor(models.Model):
+    journey = models.CharField(max_length=64, unique=True)
+    start_at = models.DateTimeField()
+    next_slot = models.DateTimeField()
+    consecutive_failures = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(consecutive_failures__lte=2),
+                name="journey_monitor_failures_lte_2",
+            )
+        ]
+
+
+class JourneyFailureAlert(models.Model):
+    monitor = models.ForeignKey(JourneyMonitor, on_delete=models.PROTECT, related_name="alerts")
+    triggered_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["monitor", "triggered_at"], name="journey_alert_slot_uq")
+        ]
+
+
 class ProfileSnapshot(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="snapshots")

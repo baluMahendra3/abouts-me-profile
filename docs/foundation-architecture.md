@@ -102,6 +102,14 @@ microservices or speculative data models are introduced here.
   Do not use these records for customer charges. The seed migration is
   intentionally irreversible; any rollback or data correction needs a backup
   and an approved plan.
+- Internal availability bookkeeping can record a synthetic result once per
+  journey and five-minute UTC slot. A summary counts expected, successful,
+  failed and missing slots and applies the 99% threshold only when no slots
+  are missing. UTC reporting boundaries are provisional. This does not run
+  checks, detect missed schedules, send alerts, authorize reports or verify
+  payment-provider availability. Results are not tamper-proof; do not treat
+  them as operational monitoring. Rolling back its migration would discard
+  observations and requires a backup and appropriate approval.
 - An internal content-only validation checks a draft revision's required
   category fields, text limits, template compatibility and section state. It
   does not authorize or publish a profile or establish contact verification,

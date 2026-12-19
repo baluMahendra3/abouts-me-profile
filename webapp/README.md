@@ -50,6 +50,9 @@ other fees, payment or publication and must not be used for customer charges.
 Internal Economy price records have effective times and start with INR 999 per
 year. No authorized price management, audit, price lock, tax or checkout exists;
 these records must not be used for customer charges.
+Internal journey-check bookkeeping can summarize synthetic five-minute UTC
+slots against the 99% target, without claiming a result when checks are missing.
+It does not run live checks, send alerts or provide authorized reports.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or
 check contact verification, MFA or payment.

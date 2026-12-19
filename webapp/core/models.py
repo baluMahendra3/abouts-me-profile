@@ -71,6 +71,18 @@ class EconomyPrice(models.Model):
     recorded_at = models.DateTimeField(auto_now_add=True)
 
 
+class JourneyCheck(models.Model):
+    journey = models.CharField(max_length=64)
+    scheduled_at = models.DateTimeField()
+    succeeded = models.BooleanField()
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["journey", "scheduled_at"], name="journey_check_slot_uq")
+        ]
+
+
 class ProfileSnapshot(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="snapshots")

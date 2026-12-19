@@ -2,7 +2,7 @@ name: Django checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, "copilot/release1-development-20261219"]
   pull_request:
     branches: [main]
   workflow_dispatch:

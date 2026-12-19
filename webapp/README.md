@@ -153,7 +153,8 @@ Django's development debug mode and must not be used in production.
 ## Automated checks
 
 The GitHub Actions workflow runs Django checks and tests on pushes to `main`
-and pull requests targeting `main`, and can be started manually. It configures
+or the current release-development branch and pull requests targeting `main`,
+and can be started manually. It configures
 Windows/SQLite and Linux/PostgreSQL 16 jobs with Python 3.12 and synthetic
 test credentials. The PostgreSQL job uses an isolated service container; it
 does not deploy or connect to an external database. Check the latest workflow

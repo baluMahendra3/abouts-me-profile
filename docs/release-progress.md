@@ -82,7 +82,7 @@ Full details and exact rules remain in [first-release scope](business-context.md
 | ID | Status | Pending work / source |
 | --- | --- | --- |
 | R1-29 | In progress | Internal synthetic ticket records support IDs, categories, statuses, account-owned profile links, retry IDs and paginated owner-scoped ticket and update lists. Public/account submission, guest profile links, email delivery and customer tracking UI remain open. [Customer support](business-context.md#customer-support) |
-| R1-30 | In progress | Internal account-owned tickets can be closed, resolved tickets reopened and provisional priority changed with revision checks. Staff actions, guest email-OTP, attachments, notifications and response targets remain open. |
+| R1-30 | In progress | Internal account-owned tickets can be closed, resolved tickets reopened and provisional priority changed with revision checks. An unconnected support-hours calculator uses provisional rules. Staff actions, guest email-OTP, attachments, notifications and operational response targets remain open. |
 | R1-31 | Backlog | Public feedback form and authorized access. |
 | R1-32 | Backlog | Content policies, report reasons and private reporter details, review, suspension, notification and customer review request. [Content and reporting](business-context.md#content-and-reporting) |
 | R1-33 | Backlog | Administrator MFA, Owner/Support/Content Reviewer role boundaries, price and authorized coupon administration and action audit. [Administrator dashboard](business-context.md#administrator-dashboard) |

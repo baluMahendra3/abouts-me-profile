@@ -145,6 +145,12 @@ microservices or speculative data models are introduced here.
   interface. Staff priority changes, attachments, audit, delivery, retention and privacy controls
   remain open; do not use real customer data. Rolling back its migration
   would discard ticket or notification data and requires a backup and appropriate approval.
+- A separate internal support-hours helper calculates a provisional two-day
+  response target as 18 staffed hours, Monday to Friday, 09:00–18:00 India
+  time, using an explicitly supplied holiday-date collection. This
+  interpretation and the complete holiday calendar require owner and
+  operational confirmation. It is not connected to tickets, alerts or customer
+  promises.
 - An internal content-only validation checks a draft revision's required
   category fields, text limits, template compatibility and section state. It
   does not authorize or publish a profile or establish contact verification,

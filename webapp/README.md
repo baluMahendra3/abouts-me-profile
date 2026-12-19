@@ -70,6 +70,9 @@ events, and trusted callers can list account-owned tickets and events in bounded
 older tickets are not backfilled. It is not a public ticket system:
 authentication, guest OTP, staff priority changes, notifications, attachments,
 retention and privacy safeguards are not implemented. Use synthetic data only.
+An internal support-hours helper treats two business days as 18 staffed hours
+and requires a supplied holiday calendar. This interpretation and the calendar
+need confirmation; it is not connected to customer response targets.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or
 check contact verification, MFA or payment.

@@ -125,14 +125,18 @@ microservices or speculative data models are introduced here.
   callers can read only an account's own tickets, close them and reopen
   resolved tickets with revision checks. A requester can choose or change a
   provisional Low, Normal, High or Urgent priority; creation retries retain
-  the initial choice independently of later changes. Guest profile links and
+  the initial choice independently of later changes. Creation, status and
+  priority writes atomically queue undelivered notification events containing
+  the corresponding status and priority; historical tickets are not
+  backfilled. Events do not establish recipient verification, ordering,
+  delivery, authorization or retention. Guest profile links and
   guest access are not implemented. Priority choices and category and
   description limits of 100 and 10,000 characters are provisional.
   This is not authentication, verified contact,
   staff authorization, an OTP flow, notification delivery or a customer
-  interface. Staff priority changes, attachments, audit, retention and privacy controls
+  interface. Staff priority changes, attachments, audit, delivery, retention and privacy controls
   remain open; do not use real customer data. Rolling back its migration
-  would discard ticket data and requires a backup and appropriate approval.
+  would discard ticket or notification data and requires a backup and appropriate approval.
 - An internal content-only validation checks a draft revision's required
   category fields, text limits, template compatibility and section state. It
   does not authorize or publish a profile or establish contact verification,

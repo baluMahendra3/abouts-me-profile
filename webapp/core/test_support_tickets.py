@@ -9,7 +9,7 @@ from django.db import DatabaseError, IntegrityError, close_old_connections, conn
 from django.db.models.query import QuerySet
 from django.test import TestCase, TransactionTestCase
 
-from core.models import Account, Profile, SupportTicket
+from core.models import Account, Profile, SupportTicket, TicketNotification
 from core.support_tickets import (
     TicketConflict,
     close_owned_ticket,
@@ -139,6 +139,43 @@ class SupportTicketTests(TestCase):
         with self.assertRaises(TicketConflict):
             create_ticket(owner=None, profile_id=None, operation_id=operation_id, **self.values)
         self.assertEqual(SupportTicket.objects.count(), 1)
+        self.assertEqual(TicketNotification.objects.filter(ticket=original, revision=0).count(), 1)
+
+    def test_notification_events_capture_each_status_and_priority_change(self):
+        ticket = create_ticket(
+            owner=self.owner, profile_id=None, operation_id=uuid4(), priority="high", **self.values
+        )
+        revision = set_owned_ticket_priority(
+            owner=self.owner, ticket_id=ticket.pk, expected_revision=0, priority="low"
+        )
+        close_owned_ticket(owner=self.owner, ticket_id=ticket.pk, expected_revision=revision)
+        events = list(
+            TicketNotification.objects.filter(ticket=ticket).order_by("revision").values_list(
+                "revision", "kind", "status", "priority"
+            )
+        )
+        self.assertEqual(
+            events,
+            [(0, "created", "open", "high"), (1, "priority_changed", "open", "low"),
+             (2, "status_changed", "closed", "low")],
+        )
+
+    def test_notification_write_failure_rolls_back_ticket_creation_and_updates(self):
+        with patch.object(TicketNotification.objects, "create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
+        self.assertFalse(SupportTicket.objects.exists())
+        ticket = create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
+        with patch.object(TicketNotification.objects, "create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                close_owned_ticket(owner=self.owner, ticket_id=ticket.pk, expected_revision=0)
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                set_owned_ticket_priority(
+                    owner=self.owner, ticket_id=ticket.pk, expected_revision=0, priority="high"
+                )
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.status, ticket.priority, ticket.revision), ("open", "normal", 0))
+        self.assertEqual(TicketNotification.objects.filter(ticket=ticket).count(), 1)
 
     def test_requester_can_choose_and_change_priority_without_breaking_creation_retry(self):
         operation_id = uuid4()
@@ -207,6 +244,7 @@ class SupportTicketConcurrencyTests(TransactionTestCase):
             ids = [future.result(timeout=30) for future in futures]
         self.assertEqual(ids[0], ids[1])
         self.assertEqual(SupportTicket.objects.count(), 1)
+        self.assertEqual(TicketNotification.objects.count(), 1)
 
     def test_concurrent_customer_closes_do_not_overwrite_each_other(self):
         owner = Account.objects.create()
@@ -266,6 +304,7 @@ class SupportTicketConcurrencyTests(TransactionTestCase):
         self.assertCountEqual(outcomes, ["changed", "conflict"])
         ticket.refresh_from_db()
         self.assertEqual(ticket.revision, 1)
+        self.assertEqual(TicketNotification.objects.filter(ticket=ticket).count(), 2)
         self.assertIn(
             (ticket.status, ticket.priority),
             ((SupportTicket.Status.OPEN, "high"), (SupportTicket.Status.CLOSED, "normal")),

@@ -178,6 +178,40 @@ class SupportTicket(models.Model):
         ]
 
 
+class TicketNotification(models.Model):
+    class Kind(models.TextChoices):
+        CREATED = "created", "Created"
+        STATUS_CHANGED = "status_changed", "Status changed"
+        PRIORITY_CHANGED = "priority_changed", "Priority changed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ticket = models.ForeignKey(SupportTicket, on_delete=models.PROTECT, related_name="notifications")
+    revision = models.PositiveBigIntegerField()
+    kind = models.CharField(max_length=24, choices=Kind.choices)
+    status = models.CharField(max_length=24, choices=SupportTicket.Status.choices)
+    priority = models.CharField(max_length=16, choices=SupportTicket.Priority.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ticket", "revision"], name="ticket_notification_revision_uq"),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=("created", "status_changed", "priority_changed")),
+                name="ticket_notification_kind_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=("open", "in_progress", "waiting_customer", "resolved", "closed")
+                ),
+                name="ticket_notification_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(priority__in=("low", "normal", "high", "urgent")),
+                name="ticket_notification_priority_valid",
+            ),
+        ]
+
+
 class ProfileSnapshot(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="snapshots")

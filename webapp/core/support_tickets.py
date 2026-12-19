@@ -5,7 +5,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from core.models import Account, Profile, SupportTicket
+from core.models import Account, Profile, SupportTicket, TicketNotification
 from identity.email_verification import normalize_email
 
 
@@ -81,6 +81,14 @@ def create_ticket(
             or ticket.initial_priority != priority
         ):
             raise TicketConflict("Ticket is unavailable or has changed.")
+        if created:
+            TicketNotification.objects.create(
+                ticket=ticket,
+                revision=0,
+                kind=TicketNotification.Kind.CREATED,
+                status=ticket.status,
+                priority=ticket.priority,
+            )
         return ticket
 
 
@@ -97,25 +105,33 @@ def _change_owned_ticket(
 ) -> int:
     _validated_revision(expected_revision)
     owner_id = _owner_id(owner)
-    ticket = SupportTicket.objects.filter(
-        pk=ticket_id, owner_id=owner_id, revision=expected_revision
-    ).first()
-    if ticket is None:
-        raise TicketConflict("Ticket is unavailable or has changed.")
-    if reopen:
-        if ticket.status != SupportTicket.Status.RESOLVED:
-            raise TicketConflict("Only a resolved ticket can be reopened.")
-        next_status = SupportTicket.Status.OPEN
-    else:
-        if ticket.status == SupportTicket.Status.CLOSED:
-            return expected_revision
-        next_status = SupportTicket.Status.CLOSED
-    updated = SupportTicket.objects.filter(
-        pk=ticket_id, owner_id=owner_id, revision=expected_revision, status=ticket.status
-    ).update(status=next_status, revision=F("revision") + 1, updated_at=timezone.now())
-    if updated != 1:
-        raise TicketConflict("Ticket is unavailable or has changed.")
-    return expected_revision + 1
+    with transaction.atomic():
+        ticket = SupportTicket.objects.filter(
+            pk=ticket_id, owner_id=owner_id, revision=expected_revision
+        ).first()
+        if ticket is None:
+            raise TicketConflict("Ticket is unavailable or has changed.")
+        if reopen:
+            if ticket.status != SupportTicket.Status.RESOLVED:
+                raise TicketConflict("Only a resolved ticket can be reopened.")
+            next_status = SupportTicket.Status.OPEN
+        else:
+            if ticket.status == SupportTicket.Status.CLOSED:
+                return expected_revision
+            next_status = SupportTicket.Status.CLOSED
+        updated = SupportTicket.objects.filter(
+            pk=ticket_id, owner_id=owner_id, revision=expected_revision, status=ticket.status
+        ).update(status=next_status, revision=F("revision") + 1, updated_at=timezone.now())
+        if updated != 1:
+            raise TicketConflict("Ticket is unavailable or has changed.")
+        TicketNotification.objects.create(
+            ticket=ticket,
+            revision=expected_revision + 1,
+            kind=TicketNotification.Kind.STATUS_CHANGED,
+            status=next_status,
+            priority=ticket.priority,
+        )
+        return expected_revision + 1
 
 
 def close_owned_ticket(*, owner: Account, ticket_id: UUID, expected_revision: int) -> int:
@@ -136,16 +152,24 @@ def set_owned_ticket_priority(
     priority = _validated_priority(priority)
     _validated_revision(expected_revision)
     owner_id = _owner_id(owner)
-    ticket = SupportTicket.objects.filter(
-        pk=ticket_id, owner_id=owner_id, revision=expected_revision
-    ).first()
-    if ticket is None:
-        raise TicketConflict("Ticket is unavailable or has changed.")
-    if ticket.priority == priority:
-        return expected_revision
-    updated = SupportTicket.objects.filter(
-        pk=ticket_id, owner_id=owner_id, revision=expected_revision
-    ).update(priority=priority, revision=F("revision") + 1, updated_at=timezone.now())
-    if updated != 1:
-        raise TicketConflict("Ticket is unavailable or has changed.")
-    return expected_revision + 1
+    with transaction.atomic():
+        ticket = SupportTicket.objects.filter(
+            pk=ticket_id, owner_id=owner_id, revision=expected_revision
+        ).first()
+        if ticket is None:
+            raise TicketConflict("Ticket is unavailable or has changed.")
+        if ticket.priority == priority:
+            return expected_revision
+        updated = SupportTicket.objects.filter(
+            pk=ticket_id, owner_id=owner_id, revision=expected_revision
+        ).update(priority=priority, revision=F("revision") + 1, updated_at=timezone.now())
+        if updated != 1:
+            raise TicketConflict("Ticket is unavailable or has changed.")
+        TicketNotification.objects.create(
+            ticket=ticket,
+            revision=expected_revision + 1,
+            kind=TicketNotification.Kind.PRIORITY_CHANGED,
+            status=ticket.status,
+            priority=priority,
+        )
+        return expected_revision + 1

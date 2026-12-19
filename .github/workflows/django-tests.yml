@@ -84,6 +84,15 @@ jobs:
       - name: Diagnose address reservation tests
         if: failure()
         run: python manage.py test core.test_address_reservations -v 1
+      - name: Diagnose address validation cases
+        if: failure()
+        run: python manage.py test core.test_address_reservations.AddressReservationTests -v 1
+      - name: Diagnose address transaction cases
+        if: failure()
+        run: python manage.py test core.test_address_reservations.AddressTransactionTests -v 1
+      - name: Diagnose address concurrency cases
+        if: failure()
+        run: python manage.py test core.test_address_reservations.AddressReservationConcurrencyTests -v 1
       - name: Diagnose availability tests
         if: failure()
         run: python manage.py test core.test_availability -v 1

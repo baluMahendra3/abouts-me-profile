@@ -59,8 +59,9 @@ An internal helper can calculate the three-second/75% LCP target for synthetic
 prefiltered samples; it collects no visitor data and does not establish that
 samples represent distinct slow-4G visits.
 Internal support-ticket storage supports synthetic account or guest requests,
-retry IDs and limited account-owned status changes. It is not a public ticket
-system: authentication, guest OTP, notifications, priority, attachments,
+retry IDs, requester priority and limited account-owned status changes. The
+priority choices are provisional. It is not a public ticket system:
+authentication, guest OTP, staff priority changes, notifications, attachments,
 retention and privacy safeguards are not implemented. Use synthetic data only.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or

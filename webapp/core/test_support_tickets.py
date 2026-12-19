@@ -16,6 +16,7 @@ from core.support_tickets import (
     create_ticket,
     get_owned_ticket,
     reopen_owned_ticket,
+    set_owned_ticket_priority,
 )
 
 
@@ -68,6 +69,7 @@ class SupportTicketTests(TestCase):
             {"description": ""},
             {"description": "a" * 10001},
             {"description": None},
+            {"priority": "unknown"},
         )
         for change in invalid:
             with self.subTest(change=change), self.assertRaises(ValidationError):
@@ -82,6 +84,8 @@ class SupportTicketTests(TestCase):
         for values in (
             {"profile": self.profile},
             {"owner": self.owner, "status": "unsupported"},
+            {"owner": self.owner, "priority": "unsupported"},
+            {"owner": self.owner, "initial_priority": "unsupported"},
         ):
             with self.subTest(values=values), self.assertRaises(IntegrityError), transaction.atomic():
                 SupportTicket.objects.create(operation_id=uuid4(), **self.values, **values)
@@ -136,6 +140,49 @@ class SupportTicketTests(TestCase):
             create_ticket(owner=None, profile_id=None, operation_id=operation_id, **self.values)
         self.assertEqual(SupportTicket.objects.count(), 1)
 
+    def test_requester_can_choose_and_change_priority_without_breaking_creation_retry(self):
+        operation_id = uuid4()
+        ticket = create_ticket(
+            owner=self.owner, profile_id=None, operation_id=operation_id,
+            priority="high", **self.values,
+        )
+        self.assertEqual(ticket.priority, "high")
+        revision = set_owned_ticket_priority(
+            owner=self.owner, ticket_id=ticket.pk, expected_revision=0, priority="low"
+        )
+        self.assertEqual(revision, 1)
+        self.assertEqual(
+            set_owned_ticket_priority(
+                owner=self.owner, ticket_id=ticket.pk, expected_revision=1, priority="low"
+            ),
+            1,
+        )
+        retried = create_ticket(
+            owner=self.owner, profile_id=None, operation_id=operation_id,
+            priority="high", **self.values,
+        )
+        self.assertEqual((retried.pk, retried.priority), (ticket.pk, "low"))
+        with self.assertRaises(TicketConflict):
+            create_ticket(
+                owner=self.owner, profile_id=None, operation_id=operation_id,
+                priority="normal", **self.values,
+            )
+
+    def test_invalid_or_unauthorized_priority_changes_preserve_the_ticket(self):
+        ticket = create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
+        for value in ("unknown", "", None):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                set_owned_ticket_priority(
+                    owner=self.owner, ticket_id=ticket.pk, expected_revision=0, priority=value,
+                )
+        for owner, revision in ((self.owner, 1), (Account.objects.create(), 0)):
+            with self.subTest(owner=owner.pk), self.assertRaises(TicketConflict):
+                set_owned_ticket_priority(
+                    owner=owner, ticket_id=ticket.pk, expected_revision=revision, priority="high",
+                )
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.priority, ticket.revision), ("normal", 0))
+
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class SupportTicketConcurrencyTests(TransactionTestCase):
@@ -187,3 +234,39 @@ class SupportTicketConcurrencyTests(TransactionTestCase):
         self.assertCountEqual(outcomes, ["closed", "conflict"])
         ticket.refresh_from_db()
         self.assertEqual((ticket.status, ticket.revision), (SupportTicket.Status.CLOSED, 1))
+
+    def test_priority_and_close_do_not_overwrite_each_other(self):
+        owner = Account.objects.create()
+        ticket = create_ticket(
+            owner=owner, profile_id=None, contact_email="synthetic@example.com",
+            category="Example issue", description="Synthetic support request", operation_id=uuid4(),
+        )
+        barrier = Barrier(2)
+
+        def change(action):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    if action == "priority":
+                        set_owned_ticket_priority(
+                            owner=owner, ticket_id=ticket.pk, expected_revision=0, priority="high"
+                        )
+                    else:
+                        close_owned_ticket(owner=owner, ticket_id=ticket.pk, expected_revision=0)
+                    return "changed"
+                except TicketConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(change, action) for action in ("priority", "close")]
+            outcomes = [future.result(timeout=30) for future in futures]
+        self.assertCountEqual(outcomes, ["changed", "conflict"])
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.revision, 1)
+        self.assertIn(
+            (ticket.status, ticket.priority),
+            ((SupportTicket.Status.OPEN, "high"), (SupportTicket.Status.CLOSED, "normal")),
+        )

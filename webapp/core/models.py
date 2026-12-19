@@ -118,6 +118,12 @@ class SupportTicket(models.Model):
         RESOLVED = "resolved", "Resolved"
         CLOSED = "closed", "Closed"
 
+    class Priority(models.TextChoices):
+        LOW = "low", "Low"
+        NORMAL = "normal", "Normal"
+        HIGH = "high", "High"
+        URGENT = "urgent", "Urgent"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     operation_id = models.UUIDField(unique=True)
     owner = models.ForeignKey(
@@ -130,6 +136,8 @@ class SupportTicket(models.Model):
     category = models.CharField(max_length=100)
     description = models.TextField()
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.OPEN)
+    initial_priority = models.CharField(max_length=16, choices=Priority.choices, default=Priority.NORMAL)
+    priority = models.CharField(max_length=16, choices=Priority.choices, default=Priority.NORMAL)
     revision = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -145,6 +153,14 @@ class SupportTicket(models.Model):
                     status__in=("open", "in_progress", "waiting_customer", "resolved", "closed")
                 ),
                 name="ticket_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(initial_priority__in=("low", "normal", "high", "urgent")),
+                name="ticket_initial_priority_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(priority__in=("low", "normal", "high", "urgent")),
+                name="ticket_priority_valid",
             ),
         ]
 

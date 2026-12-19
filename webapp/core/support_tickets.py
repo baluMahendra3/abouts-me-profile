@@ -13,6 +13,17 @@ class TicketConflict(Exception):
     pass
 
 
+def _validated_priority(priority: str) -> str:
+    if not isinstance(priority, str) or priority not in SupportTicket.Priority.values:
+        raise ValidationError({"priority": "Choose a valid priority."})
+    return priority
+
+
+def _validated_revision(revision: int) -> None:
+    if type(revision) is not int or revision < 0:
+        raise ValueError("Expected revision must be a non-negative integer.")
+
+
 def _owner_id(owner: Account) -> UUID:
     if not isinstance(owner, Account) or not isinstance(owner.pk, UUID):
         raise TicketConflict("Ticket is unavailable or has changed.")
@@ -21,11 +32,12 @@ def _owner_id(owner: Account) -> UUID:
 
 def create_ticket(
     *, owner: Account | None, profile_id: UUID | None, operation_id: UUID, contact_email: str,
-    category: str, description: str,
+    category: str, description: str, priority: str = SupportTicket.Priority.NORMAL,
 ) -> SupportTicket:
     """Create a synthetic ticket; this does not authenticate, notify or expose guest access."""
     if not isinstance(operation_id, UUID):
         raise ValueError("Operation ID must be a UUID.")
+    priority = _validated_priority(priority)
     email, _ = normalize_email(contact_email)
     if len(email) > 254:
         raise ValidationError({"contact_email": "Enter a valid email address."})
@@ -56,6 +68,8 @@ def create_ticket(
                 "contact_email": email,
                 "category": category,
                 "description": description,
+                "initial_priority": priority,
+                "priority": priority,
             },
         )
         if not created and (
@@ -64,6 +78,7 @@ def create_ticket(
             or ticket.contact_email != email
             or ticket.category != category
             or ticket.description != description
+            or ticket.initial_priority != priority
         ):
             raise TicketConflict("Ticket is unavailable or has changed.")
         return ticket
@@ -80,8 +95,7 @@ def get_owned_ticket(*, owner: Account, ticket_id: UUID) -> SupportTicket:
 def _change_owned_ticket(
     *, owner: Account, ticket_id: UUID, expected_revision: int, reopen: bool
 ) -> int:
-    if type(expected_revision) is not int or expected_revision < 0:
-        raise ValueError("Expected revision must be a non-negative integer.")
+    _validated_revision(expected_revision)
     owner_id = _owner_id(owner)
     ticket = SupportTicket.objects.filter(
         pk=ticket_id, owner_id=owner_id, revision=expected_revision
@@ -114,3 +128,24 @@ def reopen_owned_ticket(*, owner: Account, ticket_id: UUID, expected_revision: i
     return _change_owned_ticket(
         owner=owner, ticket_id=ticket_id, expected_revision=expected_revision, reopen=True
     )
+
+
+def set_owned_ticket_priority(
+    *, owner: Account, ticket_id: UUID, expected_revision: int, priority: str
+) -> int:
+    priority = _validated_priority(priority)
+    _validated_revision(expected_revision)
+    owner_id = _owner_id(owner)
+    ticket = SupportTicket.objects.filter(
+        pk=ticket_id, owner_id=owner_id, revision=expected_revision
+    ).first()
+    if ticket is None:
+        raise TicketConflict("Ticket is unavailable or has changed.")
+    if ticket.priority == priority:
+        return expected_revision
+    updated = SupportTicket.objects.filter(
+        pk=ticket_id, owner_id=owner_id, revision=expected_revision
+    ).update(priority=priority, revision=F("revision") + 1, updated_at=timezone.now())
+    if updated != 1:
+        raise TicketConflict("Ticket is unavailable or has changed.")
+    return expected_revision + 1

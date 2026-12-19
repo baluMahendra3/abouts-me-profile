@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from django.utils import timezone
@@ -22,6 +22,37 @@ class CheckoutBreakdown:
     processing_fee_paise: int
     agent_fee_paise: int
     total_paise: int
+
+
+@dataclass(frozen=True)
+class PriceLockState:
+    expires_at: datetime
+    may_start: bool
+    requires_reconfirmation: bool
+    started_in_time: bool
+
+
+def evaluate_price_lock(
+    *, displayed_at: datetime, at: datetime, payment_started_at: datetime | None
+) -> PriceLockState:
+    """Evaluate supplied synthetic times; this does not establish a payment or a durable lock."""
+    for value in (displayed_at, at, payment_started_at):
+        if value is not None and (not isinstance(value, datetime) or timezone.is_naive(value)):
+            raise ValueError("Price-lock times must be timezone-aware.")
+    if not isinstance(displayed_at, datetime) or not isinstance(at, datetime):
+        raise ValueError("Price-lock times must be timezone-aware.")
+    displayed = displayed_at.astimezone(UTC)
+    current = at.astimezone(UTC)
+    expires = displayed + timedelta(minutes=15)
+    if current < displayed:
+        raise ValueError("Evaluation time cannot precede price display.")
+    if payment_started_at is not None:
+        started = payment_started_at.astimezone(UTC)
+        if not displayed <= started < expires or started > current:
+            raise ValueError("Payment must start within the confirmed price-lock window.")
+        return PriceLockState(expires, False, False, True)
+    may_start = current < expires
+    return PriceLockState(expires, may_start, not may_start, False)
 
 
 def calculate_checkout_breakdown(

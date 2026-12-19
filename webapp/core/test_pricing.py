@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
@@ -6,7 +6,12 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from core.models import EconomyPrice
-from core.pricing import EconomyPriceUnavailable, calculate_checkout_breakdown, economy_price_at
+from core.pricing import (
+    EconomyPriceUnavailable,
+    calculate_checkout_breakdown,
+    economy_price_at,
+    evaluate_price_lock,
+)
 
 
 class EconomyPricingTests(TestCase):
@@ -90,3 +95,52 @@ class CheckoutBreakdownTests(SimpleTestCase):
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 calculate_checkout_breakdown(**{**values, **change})
+
+
+class PriceLockTests(SimpleTestCase):
+    def test_expiry_requires_reconfirmation_at_exactly_fifteen_minutes(self):
+        displayed = datetime(2026, 12, 19, 9, tzinfo=datetime_timezone.utc)
+        before = evaluate_price_lock(
+            displayed_at=displayed, at=displayed + timedelta(minutes=15, microseconds=-1),
+            payment_started_at=None,
+        )
+        self.assertTrue(before.may_start)
+        self.assertFalse(before.requires_reconfirmation)
+        expired = evaluate_price_lock(
+            displayed_at=displayed, at=displayed + timedelta(minutes=15),
+            payment_started_at=None,
+        )
+        self.assertFalse(expired.may_start)
+        self.assertTrue(expired.requires_reconfirmation)
+
+    def test_payment_started_before_expiry_keeps_its_locked_price(self):
+        displayed = datetime(2026, 12, 19, 9, tzinfo=datetime_timezone.utc)
+        state = evaluate_price_lock(
+            displayed_at=displayed, at=displayed + timedelta(hours=1),
+            payment_started_at=displayed + timedelta(minutes=14),
+        )
+        self.assertFalse(state.may_start)
+        self.assertTrue(state.started_in_time)
+        self.assertFalse(state.requires_reconfirmation)
+
+    def test_lock_uses_elapsed_time_across_offset_changes(self):
+        before_offset = datetime_timezone(timedelta(hours=-5))
+        after_offset = datetime_timezone(timedelta(hours=-4))
+        displayed = datetime(2026, 3, 8, 1, 55, tzinfo=before_offset)
+        at_expiry = datetime(2026, 3, 8, 3, 10, tzinfo=after_offset)
+        state = evaluate_price_lock(displayed_at=displayed, at=at_expiry, payment_started_at=None)
+        self.assertFalse(state.may_start)
+        self.assertTrue(state.requires_reconfirmation)
+
+    def test_invalid_or_late_start_times_fail_explicitly(self):
+        displayed = datetime(2026, 12, 19, 9, tzinfo=datetime_timezone.utc)
+        for at, started in (
+            (displayed - timedelta(seconds=1), None),
+            (displayed + timedelta(minutes=20), displayed + timedelta(minutes=15)),
+            (displayed + timedelta(minutes=10), displayed + timedelta(minutes=11)),
+            (displayed + timedelta(minutes=10), displayed - timedelta(seconds=1)),
+            (datetime(2026, 12, 19, 9), None),
+            (displayed + timedelta(minutes=10), datetime(2026, 12, 19, 9, 5)),
+        ):
+            with self.subTest(at=at, started=started), self.assertRaises(ValueError):
+                evaluate_price_lock(displayed_at=displayed, at=at, payment_started_at=started)

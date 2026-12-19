@@ -120,6 +120,9 @@ microservices or speculative data models are introduced here.
   An internal breakdown adds explicitly supplied tax and domain, processing
   and agent fees after applying a coupon only to the profile charge. It does
   not calculate tax, establish coupon eligibility or produce a checkout quote.
+  A separate helper evaluates a supplied 15-minute window and a supplied
+  payment-start time, but neither proves that a payment started nor persists
+  or locks a price.
   No authorized price-management interface, immutable audit history, quote
   locking, tax, country availability, payment or renewal-price notices exist.
   Do not use these records for customer charges. The seed migration is

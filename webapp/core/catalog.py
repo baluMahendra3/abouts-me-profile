@@ -6,8 +6,15 @@ ECONOMY_SECTIONS = (
     ("contact", "Contact"),
     ("custom", "Custom text"),
 )
+ECONOMY_SECTION_SLUGS = frozenset(slug for slug, _ in ECONOMY_SECTIONS)
 MAX_ECONOMY_SECTIONS = 5
 MAX_SECTION_TITLE_LENGTH = 100
+ECONOMY_APPEARANCE_PRESETS = (
+    ("template-default", "Template default"),
+    ("forest", "Forest"),
+    ("warm", "Warm"),
+)
+DEFAULT_ECONOMY_APPEARANCE = "template-default"
 
 
 TEMPLATES = (

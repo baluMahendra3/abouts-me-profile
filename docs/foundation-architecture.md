@@ -29,11 +29,27 @@ microservices or speculative data models are introduced here.
   does not expose customer data, collect inputs, make payments or call providers.
 - The public address-format checker validates syntax and an initial reserved-name
   list without storing or reserving names. It does not establish availability.
-  Final reservation must be atomic, consider existing and previously published routes, and
-  be rechecked at publication; the full reserved-name policy remains open.
+  Internal address storage can check point-in-time availability and reserve
+  one normalized name per profile using database uniqueness constraints. Its
+  reservation operation requires a caller-owned transaction and rechecks the
+  name, but it does not authorize or publish a profile or prove that its
+  caller's transaction does so. It must not be used for real reservations until
+  the complete publication flow, route conflicts, reserved-name policy and
+  PostgreSQL concurrency behavior are verified. Changes, address release and
+  retention handling are not implemented. Rolling back its migration would
+  discard reservations and requires a backup and appropriate approval.
 - Template examples offer a temporary text preview. Submitted text is rendered
   for that response, not stored by the application, and responses are marked
-  non-cacheable. This is not an account, saved draft, or published profile.
+  non-cacheable and request no indexing. Search engines control their own
+  behavior; these directives are not a privacy guarantee. This is not an
+  account, saved draft, or published profile. The example's selected section
+  slugs can be passed to the temporary editor; both server and browser enforce
+  the five-section limit, and hiding Custom text does not discard its input.
+  Example sections can be renamed and reordered. JavaScript-disabled selection
+  and name changes require form submission; reordering is unavailable.
+  About, Services and Achievements have additional temporary text fields; their
+  2,000-character limits are provisional and need confirmation. Hiding a
+  section does not erase its example text, but none of it is saved.
 - An internal Account record and Draft persistence foundation use a database
   uniqueness constraint for one draft per account and revision-checked writes
   to reject stale saves. Template selection is optional for existing drafts;
@@ -51,6 +67,25 @@ microservices or speculative data models are introduced here.
   and publication rules remain open. Rolling back the section-order or
   section-title migrations would discard saved choices or names and requires
   a backup and appropriate approval.
+- Internal drafts can retain a provisional Economy font/color preset and
+  optional search title and description overrides. Without an override, the
+  metadata is derived from draft title and description, truncated to 60 and
+  200 Python characters respectively. Explicit empty overrides remain empty;
+  passing `None` restores the automatic value. Edits use the same owner and
+  revision checks as draft content. The temporary example offers preset,
+  search and social previews but does not publish, submit indexing requests
+  or support social images. Public rendering, escaping, customer review,
+  Unicode counting semantics and search-engine behavior remain to be verified.
+  Rolling back these migrations would discard saved overrides or presets and
+  requires a backup and appropriate approval.
+- An internal coupon arithmetic helper calculates a profile-only INR charge
+  using integer paise. It accepts at most one fixed or percentage discount and
+  caps fixed discounts at the profile price. Percentage discounts are
+  provisionally rounded half up to the nearest paise; this rule needs business
+  and tax review. The helper does not establish coupon validity, expiry,
+  customer eligibility, usage limits, tax, other fees or payment authorization.
+  Atomic coupon use, checkout, publication and provider integration are not
+  implemented; do not use this calculation for customer charges.
 - An internal content-only validation checks a draft revision's required
   category fields, text limits, template compatibility and section state. It
   does not authorize or publish a profile or establish contact verification,
@@ -62,6 +97,32 @@ microservices or speculative data models are introduced here.
   link or customer-data safeguards. Callers must derive the owner from a future
   authenticated session, never a client-supplied account ID. Protect account
   deletion while a draft exists until retention rules are implemented.
+- Internal profile records support multiple profiles per account. A trusted
+  caller can capture a revision-checked snapshot of validated draft content
+  without altering the draft or publishing a profile. Profile and draft rows
+  are locked while capturing, and snapshot sequence numbers are unique per
+  profile. A trusted caller may restore a specifically selected versioned
+  snapshot to a draft bound to its profile; an existing draft is returned
+  unchanged. Automatic search values and explicit overrides remain distinct.
+  The service validates snapshot structure and content before creating a draft;
+  only schema version 1 is supported. Snapshot capture uses a caller-supplied
+  operation UUID: retrying the same profile, draft and revision returns the
+  original snapshot, while reuse for different inputs is rejected. Legacy
+  snapshots without an operation ID cannot be retried this way. This does not
+  make publication or payment idempotent. Snapshots can contain hidden or
+  unselected draft text and must never be served directly. An internal
+  owner-scoped preview validates the snapshot and returns only selected
+  sections; it excludes a general profile's role and unselected custom text.
+  This projection is not a public route, authorization decision or publication.
+  Snapshots are not database-immutable and have no publication pointer,
+  payment or identity authorization, public route, media support or
+  customer-data safeguards.
+  Profile ownership transfer is not implemented and must not be enabled
+  without a specific privacy and authorization design. Those controls,
+  retention and independent review remain open; use synthetic data only.
+  Rolling back these migrations would discard profile, snapshot, draft
+  association or retry-identifier data and requires backup and appropriate
+  approval.
 - Internal draft-review helpers identify candidates after three calendar months
   and permit an optimistic-concurrency-checked extension to a later future
   instant without modifying draft content. As a provisional assumption, the

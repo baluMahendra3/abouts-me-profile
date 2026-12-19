@@ -22,11 +22,14 @@ from core.draft_reviews import DraftReviewConflict, extend_draft_review, review_
 from core.drafts import (
     DraftWriteConflict,
     create_draft,
+    draft_search_metadata,
     draft_sections,
     open_or_create_draft,
     rename_draft_section,
     save_draft,
+    set_draft_appearance,
     select_draft_sections,
+    set_draft_search_metadata,
     switch_draft_template,
     validate_draft_content_for_publication,
 )
@@ -93,6 +96,149 @@ class DraftStorageTests(TestCase):
     def test_incomplete_content_can_start_a_draft(self):
         draft = create_draft(owner=self.owner, content={"profile_type": "general"})
         self.assertEqual(draft.content["title"], "")
+
+    def test_appearance_choice_survives_content_and_template_edits(self):
+        content = {**self.content, "profile_type": "professional", "role_or_category": "Example"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="professional-classic")
+        self.assertEqual(draft.appearance_preset, "template-default")
+        revision = set_draft_appearance(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0, preset="forest"
+        )
+        updated = {**content, "title": "Changed"}
+        revision = save_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision, content=updated
+        )
+        switch_draft_template(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            template_slug="professional-modern",
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.appearance_preset, "forest")
+        self.assertEqual(draft.content, updated)
+        self.assertEqual(draft.template_slug, "professional-modern")
+
+    def test_appearance_rejects_invalid_or_unauthorized_writes(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        for preset in ("unknown", "", None):
+            with self.subTest(preset=preset), self.assertRaises(ValidationError):
+                set_draft_appearance(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0, preset=preset
+                )
+        other = Account.objects.create()
+        for owner, revision in ((self.owner, 1), (other, 0)):
+            with self.subTest(owner=owner.pk, revision=revision), self.assertRaises(DraftWriteConflict):
+                set_draft_appearance(
+                    owner=owner, draft_id=draft.pk, expected_revision=revision, preset="warm"
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.appearance_preset, "template-default")
+        self.assertEqual(draft.content, self.content)
+        self.assertEqual(draft.revision, 0)
+
+    def test_publication_content_check_rejects_invalid_stored_appearance(self):
+        draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        draft.appearance_preset = "unknown"
+        with patch("core.drafts._draft_at_revision", return_value=draft):
+            with self.assertRaises(ValidationError):
+                validate_draft_content_for_publication(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.appearance_preset, "template-default")
+        self.assertEqual(draft.revision, 0)
+
+    def test_search_metadata_defaults_to_limited_profile_text(self):
+        title = "\u00e9" * 59 + " " + "x" * 40
+        description = "d" * 199 + " " + "z" * 300
+        draft = create_draft(
+            owner=self.owner, content={**self.content, "title": title, "description": description}
+        )
+        self.assertEqual(draft_search_metadata(draft), (title[:60], description[:200]))
+        self.assertTrue(draft_search_metadata(draft)[0].endswith(" "))
+        self.assertTrue(draft_search_metadata(draft)[1].endswith(" "))
+
+    def test_custom_search_metadata_survives_edits_and_can_return_to_defaults(self):
+        content = {**self.content, "profile_type": "professional", "role_or_category": "Example"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="professional-classic")
+        revision = set_draft_search_metadata(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            title="Custom title", description="",
+        )
+        updated = {**content, "title": "Changed title", "description": "Changed description"}
+        revision = save_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision, content=updated
+        )
+        revision = switch_draft_template(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            template_slug="professional-modern",
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft_search_metadata(draft), ("Custom title", ""))
+        set_draft_search_metadata(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            title=None, description=None,
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft_search_metadata(draft), ("Changed title", "Changed description"))
+        self.assertEqual(draft.content, updated)
+
+    def test_search_metadata_limits_and_invalid_inputs_preserve_existing_data(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        revision = set_draft_search_metadata(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            title="a" * 59 + " ", description="b" * 199 + " ",
+        )
+        invalid = (("a" * 61, "ok"), ("ok", "b" * 201), (1, "ok"), ("ok", []))
+        for title, description in invalid:
+            with self.subTest(title=title, description=description), self.assertRaises(ValidationError):
+                set_draft_search_metadata(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+                    title=title, description=description,
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft_search_metadata(draft), ("a" * 59 + " ", "b" * 199 + " "))
+        self.assertEqual(draft.revision, revision)
+        self.assertEqual(draft.content, self.content)
+
+    def test_automatic_description_tracks_content_with_a_custom_title(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        revision = set_draft_search_metadata(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            title="Custom title", description=None,
+        )
+        save_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+            content={**self.content, "description": "Updated description"},
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft_search_metadata(draft), ("Custom title", "Updated description"))
+
+    def test_search_metadata_rejects_stale_revision_and_other_owner(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        other = Account.objects.create()
+        for owner, revision in ((self.owner, 1), (other, 0)):
+            with self.subTest(owner=owner.pk, revision=revision), self.assertRaises(DraftWriteConflict):
+                set_draft_search_metadata(
+                    owner=owner, draft_id=draft.pk, expected_revision=revision,
+                    title="Title", description="Description",
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft_search_metadata(draft), ("Synthetic example", "Original description"))
+        self.assertEqual(draft.revision, 0)
+
+    def test_invalid_stored_search_metadata_is_not_silently_ignored(self):
+        draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        draft.search_title = 1
+        with self.assertRaises(ValidationError):
+            draft_search_metadata(draft)
+        with patch("core.drafts._draft_at_revision", return_value=draft):
+            with self.assertRaises(ValidationError):
+                validate_draft_content_for_publication(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0
+                )
+        draft.refresh_from_db()
+        self.assertIsNone(draft.search_title)
+        self.assertEqual(draft.revision, 0)
 
     def test_complete_content_validation_accepts_each_profile_type_without_writing(self):
         examples = (
@@ -559,6 +705,43 @@ class DraftConcurrencyTests(TransactionTestCase):
         self.assertIn(self.draft.section_titles, ({"about": "Our story"}, {"contact": "Reach us"}))
         self.assertEqual(self.draft.content, self.content)
         self.assertEqual(self.draft.revision, 1)
+
+    def test_search_metadata_and_section_edits_do_not_overwrite_each_other(self):
+        results = self.run_competing_writes(
+            lambda: set_draft_search_metadata(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                title="Search title", description="Search description",
+            ),
+            lambda: select_draft_sections(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0, sections=["about"]
+            ),
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.revision, 1)
+        self.assertIn(
+            (self.draft.search_title, self.draft.section_order),
+            (("Search title", []), (None, ["about"])),
+        )
+        self.assertEqual(self.draft.content, self.content)
+
+    def test_appearance_and_section_edits_do_not_overwrite_each_other(self):
+        results = self.run_competing_writes(
+            lambda: set_draft_appearance(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0, preset="forest"
+            ),
+            lambda: select_draft_sections(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0, sections=["about"]
+            ),
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.revision, 1)
+        self.assertIn(
+            (self.draft.appearance_preset, self.draft.section_order),
+            (("forest", []), ("template-default", ["about"])),
+        )
+        self.assertEqual(self.draft.content, self.content)
 
     def test_concurrent_open_or_create_returns_one_unmodified_draft(self):
         owner = Account.objects.create()

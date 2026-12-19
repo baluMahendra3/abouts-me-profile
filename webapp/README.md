@@ -5,8 +5,14 @@ released profile platform. The repository's static root page is a placeholder.
 The local Django home page links to five preliminary public template examples. Each has a
 temporary, unsaved text preview; do not enter personal or sensitive information.
 With JavaScript, example pages also let visitors try choosing up to five of six
-sample sections. The choice is not saved; without JavaScript, the original five
-sample sections remain visible.
+sample sections and carry that choice to the temporary editor. The choice is
+not saved. The editor can rename example sections; without JavaScript, the
+original five sample sections remain visible and selection/name changes in the
+editor require submitting the form. Reordering example sections requires
+JavaScript.
+About, Services and Achievements also accept temporary example text, with a
+provisional 2,000-character limit for each; this limit requires confirmation
+before customer use. Hidden section text is retained while switching examples.
 With JavaScript enabled, the example updates while typing and offers Edit and
 Preview controls on small screens. Users can view the preview at approximate
 mobile or desktop widths, scrolling horizontally where necessary; this is not
@@ -18,6 +24,10 @@ preview lists links to the affected
 fields and retains a compatible template choice for retry. The public pages
 also have shared navigation and a keyboard skip link. Nothing in this demo is
 saved; accessibility has not yet been comprehensively assessed.
+The temporary preview also offers provisional font/color presets and
+approximate search and social-sharing examples. It has no image support and
+does not publish or submit anything to search engines. Preview responses ask
+search engines not to index them; this is not a privacy guarantee.
 Customer sign-in, a saved-profile editor, payments, production deployment and
 other launch features are not implemented. An internal, unexposed draft-storage
 foundation validates initial Economy text, returns an existing draft without
@@ -26,12 +36,29 @@ saves. It also stores an ordered selection of up to five Economy sections and
 their custom names without deleting existing draft text or hidden names.
 Section names use a provisional 100-character limit. Existing drafts start
 with no selected sections or custom names; section editing is not connected to
-a customer interface.
+a customer interface. About, Services and Achievements text is not stored by
+the draft foundation.
+Internal drafts can retain a preset and custom search title/description.
+Without custom values, search metadata is derived from profile text and
+limited to 60 and 200 characters respectively. These draft settings are not
+connected to a customer editor or publication.
+An internal coupon calculation helper handles one fixed or percentage discount
+against a profile charge, using integer paise and a provisional half-up rule
+for percentage discounts. It does not check coupon eligibility, usage, tax,
+other fees, payment or publication and must not be used for customer charges.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or
 check contact verification, MFA or payment.
 This foundation is not connected to the preview,
 authentication, or publication.
+Internal profile records can capture revision-checked draft snapshots without
+publishing or changing the draft. A selected snapshot can restore a draft if
+the account has none; an existing draft is returned unchanged. Snapshot capture
+accepts an operation ID for safe retries; this does not make publication or
+payment idempotent. Snapshots can contain unselected draft text and must not be
+served directly. An internal owner-scoped preview projects only selected
+sections, but is not a public profile. Publication authorization, payment,
+visibility and customer-data safeguards are not implemented.
 A separate internal review helper identifies drafts due for review and stores
 later review-date extensions without deleting content. It assumes three calendar
 months in UTC, clamping dates at month end; this assumption requires approval
@@ -63,6 +90,11 @@ cleanup; do not use this with real customer data before privacy, notification,
 anti-enumeration and public authentication safeguards are designed.
 The address-format checker normalizes case and checks basic name rules and
 reserved names. It cannot check availability or reserve an address.
+Separate internal address storage supports a point-in-time availability check
+and transaction-bound reservation for synthetic profiles. It is not connected
+to the public checker or publication and does not authorize access. Address
+changes, route conflicts, release, retention and PostgreSQL concurrency remain
+unverified; do not use it for real reservations.
 
 ## Local setup (PowerShell)
 

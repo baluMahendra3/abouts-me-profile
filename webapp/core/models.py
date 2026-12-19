@@ -2,6 +2,10 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower
+
+from core.catalog import DEFAULT_ECONOMY_APPEARANCE
+from core.profile_content import MAX_SEARCH_DESCRIPTION_LENGTH, MAX_SEARCH_TITLE_LENGTH
 
 
 class Account(models.Model):
@@ -19,11 +23,58 @@ class Account(models.Model):
 class Draft(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.OneToOneField(Account, on_delete=models.PROTECT, related_name="draft")
+    target_profile = models.ForeignKey(
+        "Profile", on_delete=models.PROTECT, null=True, blank=True, related_name="drafts"
+    )
     content = models.JSONField()
     template_slug = models.CharField(max_length=100, null=True, blank=True)
     section_order = models.JSONField(default=list)
     section_titles = models.JSONField(default=dict)
+    search_title = models.CharField(max_length=MAX_SEARCH_TITLE_LENGTH, null=True, blank=True)
+    search_description = models.CharField(
+        max_length=MAX_SEARCH_DESCRIPTION_LENGTH, null=True, blank=True
+    )
+    appearance_preset = models.CharField(max_length=32, default=DEFAULT_ECONOMY_APPEARANCE)
     revision = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     review_due_at = models.DateTimeField(null=True, blank=True)
+
+
+class Profile(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="profiles")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ProfileAddress(models.Model):
+    profile = models.OneToOneField(Profile, on_delete=models.PROTECT, related_name="address")
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(name=Lower("name")), name="profile_address_lowercase"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(name__regex=r"^[a-z0-9][a-z0-9-]{3,98}[a-z0-9]\Z"),
+                name="profile_address_format",
+            ),
+            models.UniqueConstraint(Lower("name"), name="profile_address_name_ci_uq"),
+        ]
+
+
+class ProfileSnapshot(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="snapshots")
+    sequence = models.PositiveBigIntegerField()
+    source_draft_id = models.UUIDField()
+    source_revision = models.PositiveBigIntegerField()
+    operation_id = models.UUIDField(unique=True, null=True, blank=True)
+    data = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["profile", "sequence"], name="profile_snapshot_sequence_uq")
+        ]

@@ -1,12 +1,27 @@
 from django import forms
-from django.http import Http404
+from django.core.exceptions import ValidationError
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from core.address import ProfileAddressForm
-from core.catalog import ECONOMY_SECTIONS, MAX_ECONOMY_SECTIONS, TEMPLATES, find_template
-from core.profile_content import EconomyProfileContentForm
+from core.catalog import (
+    DEFAULT_ECONOMY_APPEARANCE,
+    ECONOMY_APPEARANCE_PRESETS,
+    ECONOMY_SECTIONS,
+    MAX_ECONOMY_SECTIONS,
+    MAX_SECTION_TITLE_LENGTH,
+    TEMPLATES,
+    find_template,
+)
+from core.profile_content import (
+    MAX_SEARCH_DESCRIPTION_LENGTH,
+    MAX_SEARCH_TITLE_LENGTH,
+    EconomyProfileContentForm,
+    resolve_search_metadata,
+    validate_economy_sections,
+)
 
 
 def index(request):
@@ -37,6 +52,16 @@ def template_preview(request, slug):
     )
 
 
+def _ordered_section_choices(selected):
+    labels = dict(ECONOMY_SECTIONS)
+    order = []
+    for slug in selected:
+        if slug in labels and slug not in order:
+            order.append(slug)
+    order.extend(slug for slug, _ in ECONOMY_SECTIONS if slug not in order)
+    return tuple((slug, labels[slug]) for slug in order)
+
+
 @never_cache
 @require_http_methods(["GET", "POST"])
 def try_template(request, slug):
@@ -51,15 +76,94 @@ def try_template(request, slug):
         "role_or_category": template["example_subtitle"],
         "description": template["example_description"],
         "custom_text": "",
+        "about_text": "",
+        "services_text": "",
+        "achievements_text": "",
+        "appearance_preset": DEFAULT_ECONOMY_APPEARANCE,
+        "use_custom_search_title": False,
+        "search_title": "",
+        "use_custom_search_description": False,
+        "search_description": "",
+        "sections": ["custom"],
     }
+    if request.method == "GET" and (
+        "sections_present" in request.GET or "sections" in request.GET
+    ):
+        try:
+            if request.GET.get("sections_present") != "1":
+                raise ValidationError("Invalid section selection.")
+            initial["sections"] = validate_economy_sections(request.GET.getlist("sections"))
+        except ValidationError:
+            response = HttpResponseBadRequest("Invalid section selection.")
+            response["X-Robots-Tag"] = "noindex, nofollow"
+            return response
     data = None
     if request.method == "POST":
         data = request.POST.copy()
         data["profile_type"] = profile_type
+        if "appearance_preset" not in data:
+            data["appearance_preset"] = DEFAULT_ECONOMY_APPEARANCE
+        if "sections_present" not in data and "sections" not in data:
+            data.setlist("sections", ["custom"])
         if profile_type == "general":
             data["role_or_category"] = ""
 
+    section_title_names = [f"section_title_{slug}" for slug, _ in ECONOMY_SECTIONS]
+    for slug, label in ECONOMY_SECTIONS:
+        initial[f"section_title_{slug}"] = label
+    if data is not None and "section_titles_present" not in data and not any(
+        name in data for name in section_title_names
+    ):
+        for slug, label in ECONOMY_SECTIONS:
+            data[f"section_title_{slug}"] = label
+
+    section_order = data.getlist("sections") if data is not None else initial["sections"]
+    section_choices = _ordered_section_choices(section_order)
     form = EconomyProfileContentForm(data, initial=initial)
+    form.fields["appearance_preset"] = forms.ChoiceField(
+        choices=ECONOMY_APPEARANCE_PRESETS,
+        label="Appearance preset",
+        help_text="Choose a font and color combination for this example.",
+    )
+    form.fields["use_custom_search_title"] = forms.BooleanField(
+        required=False, label="Use a custom search title"
+    )
+    form.fields["search_title"] = forms.CharField(
+        max_length=MAX_SEARCH_TITLE_LENGTH, required=False, strip=False,
+        label="Custom search title",
+        help_text="Up to 60 characters. Used only when custom title is selected.",
+    )
+    form.fields["use_custom_search_description"] = forms.BooleanField(
+        required=False, label="Use a custom search description"
+    )
+    form.fields["search_description"] = forms.CharField(
+        max_length=MAX_SEARCH_DESCRIPTION_LENGTH, required=False, strip=False,
+        label="Custom search description", widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Up to 200 characters. Used only when custom description is selected.",
+    )
+    for slug, label in ECONOMY_SECTIONS:
+        if slug in ("about", "services", "achievements"):
+            form.fields[f"{slug}_text"] = forms.CharField(
+                max_length=2000, required=False, strip=False, label=f"{label} section text",
+                widget=forms.Textarea(attrs={"rows": 4}),
+                help_text=(
+                    f"Up to 2,000 characters in this temporary example. "
+                    f"Spaces count. Shown when {label} is selected."
+                ),
+            )
+    form.fields["sections"] = forms.MultipleChoiceField(
+        choices=section_choices, required=False, widget=forms.CheckboxSelectMultiple,
+        label="Example sections",
+        help_text=f"Choose up to {MAX_ECONOMY_SECTIONS} sections. This example is not saved.",
+    )
+    for slug, label in ECONOMY_SECTIONS:
+        form.fields[f"section_title_{slug}"] = forms.CharField(
+            max_length=MAX_SECTION_TITLE_LENGTH,
+            strip=False,
+            label=f"Name for {label}",
+            help_text=f"Up to {MAX_SECTION_TITLE_LENGTH} characters. Spaces count.",
+            widget=forms.TextInput(attrs={"data-section-title": slug}),
+        )
     form.fields["profile_type"].widget = forms.HiddenInput()
     form.fields["title"].label = {
         "professional": "Name",
@@ -74,13 +178,27 @@ def try_template(request, slug):
     for name in ("title", "role_or_category"):
         form.fields[name].help_text = "Up to 100 characters. Spaces count."
     form.fields["description"].help_text = "Up to 500 characters. Spaces count."
-    form.fields["custom_text"].help_text = "Up to 2,000 characters. Spaces count."
+    form.fields["custom_text"].help_text = (
+        "Up to 2,000 characters. Spaces count. Shown when Custom text is selected."
+    )
     for field in form.visible_fields():
-        field.field.widget.attrs["style"] = "width: 100%; max-width: 42rem;"
+        if not isinstance(field.field.widget, (forms.CheckboxInput, forms.CheckboxSelectMultiple)):
+            field.field.widget.attrs["style"] = "width: 100%; max-width: 42rem;"
     selected_template = template["slug"]
     selected_width = "fit"
     if request.method == "POST":
-        valid = form.is_valid()
+        form.is_valid()
+        if "sections" in form.cleaned_data:
+            try:
+                form.cleaned_data["sections"] = validate_economy_sections(
+                    form.cleaned_data["sections"]
+                )
+            except ValidationError as error:
+                form.add_error("sections", error)
+        for name in section_title_names:
+            if name in form.cleaned_data and not form.cleaned_data[name].strip():
+                form.add_error(name, "Section name must not be blank.")
+        valid = not form.errors
         selected_width = request.POST.get("preview_width", "fit")
         if selected_width not in ("fit", "mobile", "desktop"):
             form.add_error(None, "Choose a valid preview width.")
@@ -106,7 +224,27 @@ def try_template(request, slug):
         preview = form.cleaned_data if valid else None
     else:
         preview = initial
-    return render(
+    search_preview = None
+    preview_section_choices = section_choices
+    preview_section_rows = ()
+    if preview is not None:
+        search_preview = resolve_search_metadata(
+            preview["title"],
+            preview["description"],
+            preview["search_title"] if preview["use_custom_search_title"] else None,
+            preview["search_description"] if preview["use_custom_search_description"] else None,
+        )
+        preview_section_choices = tuple(
+            (slug, preview[f"section_title_{slug}"]) for slug, _ in section_choices
+        )
+        preview_section_rows = tuple(
+            (slug, label, preview.get(f"{slug}_text", ""))
+            for slug, label in preview_section_choices
+        )
+    section_controls = [
+        (option, form[f"section_title_{option.data['value']}"]) for option in form["sections"]
+    ]
+    response = render(
         request,
         "core/try_template.html",
         {
@@ -116,8 +254,18 @@ def try_template(request, slug):
             "selected_width": selected_width,
             "form": form,
             "preview": preview,
+            "search_preview": search_preview,
+            "search_title_limit": MAX_SEARCH_TITLE_LENGTH,
+            "search_description_limit": MAX_SEARCH_DESCRIPTION_LENGTH,
+            "section_choices": section_choices,
+            "preview_section_choices": preview_section_choices,
+            "preview_section_rows": preview_section_rows,
+            "section_controls": section_controls,
+            "max_sections": MAX_ECONOMY_SECTIONS,
         },
     )
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 @never_cache

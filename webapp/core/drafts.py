@@ -6,13 +6,19 @@ from django.db.models import F
 from django.utils import timezone
 
 from core.catalog import (
+    ECONOMY_APPEARANCE_PRESETS,
+    ECONOMY_SECTION_SLUGS,
     ECONOMY_SECTIONS,
-    MAX_ECONOMY_SECTIONS,
     MAX_SECTION_TITLE_LENGTH,
     find_template,
 )
 from core.models import Account, Draft
-from core.profile_content import EconomyProfileContentForm
+from core.profile_content import (
+    EconomyProfileContentForm,
+    resolve_search_metadata,
+    validate_economy_sections,
+    validate_search_metadata,
+)
 
 
 class DraftWriteConflict(Exception):
@@ -22,7 +28,7 @@ class DraftWriteConflict(Exception):
 CONTENT_FIELDS = frozenset(
     {"profile_type", "title", "role_or_category", "description", "custom_text"}
 )
-ECONOMY_SECTION_SLUGS = frozenset(slug for slug, _ in ECONOMY_SECTIONS)
+ECONOMY_APPEARANCE_SLUGS = frozenset(slug for slug, _ in ECONOMY_APPEARANCE_PRESETS)
 
 
 def _validated_content(
@@ -55,7 +61,10 @@ def _validate_template(template_slug: str, profile_type: str) -> None:
 def _draft_at_revision(*, owner: Account, draft_id: UUID, expected_revision: int) -> Draft:
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValueError("Expected revision must be a non-negative integer.")
-    draft = Draft.objects.only("content", "template_slug", "section_order", "section_titles").filter(
+    draft = Draft.objects.only(
+        "content", "template_slug", "section_order", "section_titles",
+        "search_title", "search_description", "appearance_preset",
+    ).filter(
         pk=draft_id, owner_id=owner.pk, revision=expected_revision
     ).first()
     if draft is None:
@@ -65,7 +74,7 @@ def _draft_at_revision(*, owner: Account, draft_id: UUID, expected_revision: int
 
 def _write_draft(
     *, owner: Account, draft_id: UUID, expected_revision: int,
-    **changes: dict[str, str] | str | list[str],
+    **changes: dict[str, str] | str | list[str] | None,
 ) -> int:
     updated = Draft.objects.filter(
         pk=draft_id, owner_id=owner.pk, revision=expected_revision
@@ -127,20 +136,6 @@ def switch_draft_template(
     )
 
 
-def _validated_sections(sections: object) -> list[str]:
-    if not isinstance(sections, list):
-        raise ValidationError("Sections must be a list of section names.")
-    if len(sections) > MAX_ECONOMY_SECTIONS:
-        raise ValidationError(f"Choose no more than {MAX_ECONOMY_SECTIONS} sections.")
-    if any(not isinstance(slug, str) for slug in sections):
-        raise ValidationError("Sections must be a list of section names.")
-    if len(set(sections)) != len(sections) or any(
-        slug not in ECONOMY_SECTION_SLUGS for slug in sections
-    ):
-        raise ValidationError("Choose distinct, supported sections.")
-    return list(sections)
-
-
 def _validated_section_titles(titles: object) -> dict[str, str]:
     if not isinstance(titles, dict) or any(
         not isinstance(slug, str)
@@ -155,7 +150,7 @@ def _validated_section_titles(titles: object) -> dict[str, str]:
 
 
 def draft_sections(draft: Draft) -> list[tuple[str, str]]:
-    sections = _validated_sections(draft.section_order)
+    sections = validate_economy_sections(draft.section_order)
     titles = _validated_section_titles(draft.section_titles)
     defaults = dict(ECONOMY_SECTIONS)
     return [(slug, titles.get(slug, defaults[slug])) for slug in sections]
@@ -164,7 +159,7 @@ def draft_sections(draft: Draft) -> list[tuple[str, str]]:
 def select_draft_sections(
     *, owner: Account, draft_id: UUID, expected_revision: int, sections: list[str]
 ) -> int:
-    cleaned = _validated_sections(sections)
+    cleaned = validate_economy_sections(sections)
     _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
     return _write_draft(
         owner=owner, draft_id=draft_id, expected_revision=expected_revision,
@@ -190,13 +185,57 @@ def rename_draft_section(
     )
 
 
-def validate_draft_content_for_publication(
-    *, owner: Account, draft_id: UUID, expected_revision: int
-) -> None:
-    """Validate content only; publication needs separate authorization and an atomic revision check."""
-    draft = _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+def draft_search_metadata(draft: Draft) -> tuple[str, str]:
+    content = _validated_content(draft.content)
+    return resolve_search_metadata(
+        content["title"], content["description"], draft.search_title, draft.search_description
+    )
+
+
+def set_draft_search_metadata(
+    *, owner: Account, draft_id: UUID, expected_revision: int,
+    title: str | None, description: str | None,
+) -> int:
+    title, description = validate_search_metadata(title, description)
+    _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+        search_title=title, search_description=description,
+    )
+
+
+def _validated_appearance(preset: str) -> str:
+    if not isinstance(preset, str) or preset not in ECONOMY_APPEARANCE_SLUGS:
+        raise ValidationError({"appearance_preset": "Choose a valid appearance preset."})
+    return preset
+
+
+def set_draft_appearance(
+    *, owner: Account, draft_id: UUID, expected_revision: int, preset: str
+) -> int:
+    cleaned = _validated_appearance(preset)
+    _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+        appearance_preset=cleaned,
+    )
+
+
+def validate_draft_content(draft: Draft) -> dict[str, str]:
+    """Return validated content only; this does not authorize or publish a profile."""
     content = _validated_content(draft.content, require_complete=True)
     if draft.template_slug is None:
         raise ValidationError({"template_slug": "Choose a template."})
     _validate_template(draft.template_slug, content["profile_type"])
     draft_sections(draft)
+    draft_search_metadata(draft)
+    _validated_appearance(draft.appearance_preset)
+    return content
+
+
+def validate_draft_content_for_publication(
+    *, owner: Account, draft_id: UUID, expected_revision: int
+) -> None:
+    """Validate content only; publication needs separate authorization and an atomic revision check."""
+    draft = _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    validate_draft_content(draft)

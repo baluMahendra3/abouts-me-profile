@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% block title %}Try {{ profile_template.name }} - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block content %}
 <p><a href="{% url 'template-preview' profile_template.slug %}">Back to the example</a></p>
 <h1>Try {{ profile_template.name }}</h1>
@@ -17,19 +18,52 @@
   {% csrf_token %}
   {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
   <input id="preview-width-value" type="hidden" name="preview_width" value="{{ selected_width }}">
+  <input type="hidden" name="sections_present" value="1">
+  <input type="hidden" name="section_titles_present" value="1">
   {% if form.errors %}
   <div id="preview-errors" class="form-errors" tabindex="-1" aria-labelledby="preview-errors-title">
     <h2 id="preview-errors-title">Correct the following before updating the preview</h2>
     <ul>
       {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
       {% for field in form.visible_fields %}
-        {% for error in field.errors %}<li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ error }}</a></li>{% endfor %}
+        {% for error in field.errors %}<li><a href="#{% if field.name == 'sections' %}{{ field.auto_id }}_group{% else %}{{ field.id_for_label }}{% endif %}">{{ field.label }}: {{ error }}</a></li>{% endfor %}
       {% endfor %}
     </ul>
   </div>
   {% endif %}
   {% for field in form.visible_fields %}
-    {% if field.name != "role_or_category" or profile_template.category != "General" %}
+    {% if field.name|slice:":14" == "section_title_" %}
+    {% elif field.name == "sections" %}
+    <fieldset id="{{ field.auto_id }}_group" tabindex="-1"
+              aria-describedby="{{ field.auto_id }}_helptext{% if field.errors %} {{ field.auto_id }}_error{% endif %}">
+      <legend>{{ field.label }}</legend>
+      {% if field.errors %}
+      <div id="{{ field.auto_id }}_error" role="alert">
+        {% for error in field.errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+      {% endif %}
+      <div id="editor-section-choices">
+        {% for option, title_field in section_controls %}
+        <div class="editor-section-choice" data-editor-section="{{ option.data.value }}"
+             data-section-label="{{ option.choice_label }}">
+          {{ option.tag }} <label for="{{ option.id_for_label }}">{{ option.choice_label }}</label>
+          <label for="{{ title_field.id_for_label }}">{{ title_field.label }}</label>
+          {% if title_field.errors %}
+          <div id="{{ title_field.auto_id }}_error" role="alert">
+            {% for error in title_field.errors %}<p>{{ error }}</p>{% endfor %}
+          </div>
+          {% endif %}
+          {{ title_field }}
+          <span id="{{ title_field.auto_id }}_helptext">{{ title_field.help_text }}</span>
+          <button type="button" data-move="up" aria-label="Move {{ option.choice_label }} up" hidden>Up</button>
+          <button type="button" data-move="down" aria-label="Move {{ option.choice_label }} down" hidden>Down</button>
+        </div>
+        {% endfor %}
+      </div>
+      <p id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>
+      <p id="editor-section-status" role="status" hidden></p>
+    </fieldset>
+    {% elif field.name != "role_or_category" or profile_template.category != "General" %}
     <div>
       <p>{{ field.label_tag }}</p>
       {% if field.errors %}
@@ -65,7 +99,7 @@
 </fieldset>
 <p id="preview-width-help" hidden>Approximate width only, not a device simulation. Scroll the preview horizontally if needed.</p>
 <div id="preview-viewport" class="preview-viewport" data-preview-width="fit" role="region" aria-label="Scrollable profile preview" tabindex="0">
-<article class="example {{ profile_template.style }}" aria-label="Temporary preview">
+<article class="example {{ profile_template.style }}" data-preset="{{ preview.appearance_preset }}" aria-label="Temporary preview">
   <header class="example-header">
     <p class="badge">{{ profile_template.category }} example</p>
     <h2 id="preview-title" class="preview-text">{{ preview.title|default:"Your title" }}</h2>
@@ -74,9 +108,39 @@
     {% endif %}
     <p id="preview-description" class="preview-text">{{ preview.description|linebreaksbr }}</p>
   </header>
-  <section><h3>Custom text</h3><p id="preview-custom-text" class="preview-text">{{ preview.custom_text|linebreaksbr }}</p></section>
+  <nav id="try-section-nav" aria-label="Example section navigation"
+       data-max-sections="{{ max_sections }}"{% if not preview.sections %} hidden{% endif %}>
+    <ul>
+      {% for slug, label in preview_section_choices %}
+      <li data-try-section-link="{{ slug }}"{% if slug not in preview.sections %} hidden{% endif %}><a href="#try-section-{{ slug }}">{{ label }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+  {% for slug, label, section_text in preview_section_rows %}
+  <section id="try-section-{{ slug }}"{% if slug not in preview.sections %} hidden{% endif %}>
+    <h3>{{ label }}</h3>
+    {% if slug == "custom" or slug == "about" or slug == "services" or slug == "achievements" %}
+    <p id="preview-{{ slug }}-text" class="preview-text">{{ section_text|linebreaksbr }}</p>
+    {% else %}
+    <p>Your information can appear here.</p>
+    {% endif %}
+  </section>
+  {% endfor %}
 </article>
 </div>
+<section class="search-example" id="search-example" aria-label="Search result example"
+         data-title-limit="{{ search_title_limit }}" data-description-limit="{{ search_description_limit }}">
+  <h2>Search result example</h2>
+  <p>This is an approximation. Search engines control their own results.</p>
+  <strong id="search-preview-title" class="preview-text">{{ search_preview.0 }}</strong>
+  <p id="search-preview-description" class="preview-text">{{ search_preview.1 }}</p>
+</section>
+<section class="search-example" aria-label="Social sharing example">
+  <h2>Social sharing example</h2>
+  <p>No image is available in this example.</p>
+  <strong id="social-preview-title" class="preview-text">{{ preview.title }}</strong>
+  <p id="social-preview-description" class="preview-text">{{ preview.description }}</p>
+</section>
 </section>
 {% else %}
 <p>Correct the errors above to update the preview. Your entries remain in the form.</p>
@@ -93,7 +157,6 @@
     const title = document.getElementById("preview-title");
     const role = document.getElementById("preview-role");
     const description = document.getElementById("preview-description");
-    const customText = document.getElementById("preview-custom-text");
     const editPanel = document.getElementById("preview-edit");
     const previewPanel = document.getElementById("preview-result");
     const controls = document.getElementById("preview-controls");
@@ -103,6 +166,18 @@
     const widthHelp = document.getElementById("preview-width-help");
     const widthValue = document.getElementById("preview-width-value");
     const viewport = document.getElementById("preview-viewport");
+    const example = viewport.querySelector(".example");
+    const searchExample = document.getElementById("search-example");
+    const searchTitle = document.getElementById("search-preview-title");
+    const searchDescription = document.getElementById("search-preview-description");
+    const socialTitle = document.getElementById("social-preview-title");
+    const socialDescription = document.getElementById("social-preview-description");
+    const sectionNav = document.getElementById("try-section-nav");
+    const sectionStatus = document.getElementById("editor-section-status");
+    const sectionChoices = document.getElementById("editor-section-choices");
+    const sectionInputs = Array.from(form.querySelectorAll('input[name="sections"]'));
+    const sectionTitleInputs = Array.from(form.querySelectorAll("input[data-section-title]"));
+    const maxSections = Number(sectionNav.dataset.maxSections);
     const mobile = window.matchMedia("(max-width: 700px)");
     let active = "edit";
 
@@ -113,7 +188,18 @@
         role.hidden = !form.elements.role_or_category.value;
       }
       description.textContent = form.elements.description.value;
-      customText.textContent = form.elements.custom_text.value;
+      for (const slug of ["about", "services", "achievements", "custom"]) {
+        document.getElementById(`preview-${slug}-text`).textContent = form.elements[`${slug}_text`].value;
+      }
+      example.dataset.preset = form.elements.appearance_preset.value;
+      searchTitle.textContent = form.elements.use_custom_search_title.checked
+        ? form.elements.search_title.value
+        : Array.from(form.elements.title.value).slice(0, Number(searchExample.dataset.titleLimit)).join("");
+      searchDescription.textContent = form.elements.use_custom_search_description.checked
+        ? form.elements.search_description.value
+        : Array.from(form.elements.description.value).slice(0, Number(searchExample.dataset.descriptionLimit)).join("");
+      socialTitle.textContent = form.elements.title.value;
+      socialDescription.textContent = form.elements.description.value;
     }
 
     function updatePanels() {
@@ -124,7 +210,74 @@
       previewButton.setAttribute("aria-pressed", String(active === "preview"));
     }
 
-    form.addEventListener("input", updatePreview);
+    function announceSections(message) {
+      sectionStatus.textContent = sectionTitleInputs.some((input) => !input.value.trim())
+        ? "Section names must not be blank."
+        : message;
+    }
+
+    function updateSections(event) {
+      const selected = sectionInputs.filter((input) => input.checked);
+      if (selected.length > maxSections) {
+        event.target.checked = false;
+        sectionStatus.textContent = `Choose up to ${maxSections} sections. Remove one before choosing another.`;
+        return;
+      }
+      for (const input of sectionInputs) {
+        document.getElementById(`try-section-${input.value}`).hidden = !input.checked;
+        sectionNav.querySelector(`[data-try-section-link="${input.value}"]`).hidden = !input.checked;
+      }
+      sectionNav.hidden = selected.length === 0;
+      announceSections(`${selected.length} of ${maxSections} sections selected.`);
+    }
+
+    function updateSectionTitle(input) {
+      if (!input.value.trim()) {
+        input.setAttribute("aria-invalid", "true");
+        announceSections("");
+        return;
+      }
+      input.removeAttribute("aria-invalid");
+      const slug = input.dataset.sectionTitle;
+      sectionNav.querySelector(`[data-try-section-link="${slug}"] a`).textContent = input.value;
+      document.getElementById(`try-section-${slug}`).querySelector("h3").textContent = input.value;
+      announceSections(`${sectionInputs.filter((item) => item.checked).length} of ${maxSections} sections selected.`);
+    }
+
+    function updateSectionOrder() {
+      const rows = Array.from(sectionChoices.querySelectorAll("[data-editor-section]"));
+      for (const [index, row] of rows.entries()) {
+        const slug = row.dataset.editorSection;
+        sectionNav.querySelector("ul").appendChild(
+          sectionNav.querySelector(`[data-try-section-link="${slug}"]`)
+        );
+        example.appendChild(document.getElementById(`try-section-${slug}`));
+        row.querySelector('[data-move="up"]').disabled = index === 0;
+        row.querySelector('[data-move="down"]').disabled = index === rows.length - 1;
+      }
+    }
+
+    form.addEventListener("input", (event) => {
+      if (event.target.dataset.sectionTitle) updateSectionTitle(event.target);
+      updatePreview();
+    });
+    form.addEventListener("change", (event) => {
+      if (event.target.name === "sections") updateSections(event);
+      updatePreview();
+    });
+    sectionChoices.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-move]");
+      if (!button) return;
+      const row = button.closest("[data-editor-section]");
+      const direction = button.dataset.move;
+      const adjacent = direction === "up" ? row.previousElementSibling : row.nextElementSibling;
+      if (!adjacent) return;
+      if (direction === "up") sectionChoices.insertBefore(row, adjacent);
+      else sectionChoices.insertBefore(adjacent, row);
+      updateSectionOrder();
+      announceSections(`${row.dataset.sectionLabel} moved ${direction}. ${sectionInputs.filter((input) => input.checked).length} of ${maxSections} sections selected.`);
+      (button.disabled ? row.querySelector('input[type="checkbox"]') : button).focus();
+    });
     editButton.addEventListener("click", () => { active = "edit"; updatePanels(); });
     previewButton.addEventListener("click", () => { active = "preview"; updatePanels(); });
     widthControls.addEventListener("change", (event) => {
@@ -136,6 +289,10 @@
     viewport.dataset.previewWidth = widthValue.value;
     widthControls.hidden = false;
     widthHelp.hidden = false;
+    sectionStatus.textContent = `${sectionInputs.filter((input) => input.checked).length} of ${maxSections} sections selected.`;
+    sectionStatus.hidden = false;
+    for (const button of sectionChoices.querySelectorAll("button[data-move]")) button.hidden = false;
+    updateSectionOrder();
     updatePanels();
   })();
 </script>

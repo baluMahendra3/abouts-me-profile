@@ -4,7 +4,7 @@
 <p><a href="{% url 'template-catalog' %}">Back to example templates</a></p>
 <h1>{{ profile_template.name }}</h1>
 <p class="notice">Example only: this is not a published profile. Creating a profile is not available yet.</p>
-<p><a href="{% url 'try-template' profile_template.slug %}">Try an unsaved preview</a></p>
+<p><a id="try-example" href="{% url 'try-template' profile_template.slug %}">Try an unsaved preview</a></p>
 <fieldset id="section-chooser" class="section-chooser" hidden data-max-sections="{{ max_sections }}">
   <legend>Choose sections for this example</legend>
   <p>Choose up to {{ max_sections }} sections. Your selection is not saved.</p>
@@ -40,6 +40,17 @@
     const maxSections = Number(chooser.dataset.maxSections);
     const status = document.getElementById("section-status");
     const nav = document.getElementById("example-section-nav");
+    const tryLink = document.getElementById("try-example");
+
+    function updateTryLink() {
+      const url = new URL(tryLink.href);
+      url.searchParams.delete("sections");
+      url.searchParams.set("sections_present", "1");
+      for (const choice of choices) {
+        if (choice.checked) url.searchParams.append("sections", choice.dataset.section);
+      }
+      tryLink.href = `${url.pathname}${url.search}`;
+    }
 
     chooser.addEventListener("change", (event) => {
       const selected = choices.filter((choice) => choice.checked);
@@ -54,7 +65,9 @@
       }
       nav.hidden = selected.length === 0;
       status.textContent = `${selected.length} of ${maxSections} sections selected.`;
+      updateTryLink();
     });
+    updateTryLink();
     chooser.hidden = false;
   })();
 </script>

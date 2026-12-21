@@ -345,6 +345,7 @@ These are provisional recommendations, not approved requirements. They are subje
 - Customers can organize profile sections within tier limits; category-specific required fields are configurable by authorized administrators.
 - Customer sign-in requires an additional verification factor, and signup details are private unless the customer chooses to publish them.
 - On 18 December 2026 the owner chose Django-managed accounts with authenticator MFA; email/SMS and Google integrations, provider capabilities and legal review remain to be verified.
+- On 21 December 2026 the owner specified a modular monolith with lightweight domain-driven design, clean and hexagonal boundaries, supported by practical API contracts, security, observability, resilience, portability and simplicity. Apply these incrementally without assuming the current code already satisfies them; see the [architecture principles](release-1-architecture.md#architecture-principles).
 - The owner chose single-use email-verification links valid for five minutes, invalidating the previous link on resend. Email matching is case-insensitive and supports international addresses; provider delivery capabilities remain to be verified.
 - Customers control publication of their draft edits and may voluntarily unpublish while their subscription continues.
 - The platform owns domains purchased through it, and customers may request transfer subject to provider rules and outstanding charges.

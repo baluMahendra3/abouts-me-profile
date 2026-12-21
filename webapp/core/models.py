@@ -28,6 +28,7 @@ class Draft(models.Model):
     )
     content = models.JSONField()
     template_slug = models.CharField(max_length=100, null=True, blank=True)
+    desired_address = models.CharField(max_length=100, null=True, blank=True)
     section_order = models.JSONField(default=list)
     section_titles = models.JSONField(default=dict)
     section_texts = models.JSONField(default=dict)

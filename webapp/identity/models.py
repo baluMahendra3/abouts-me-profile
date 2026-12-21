@@ -6,6 +6,17 @@ class User(AbstractUser):
     pass
 
 
+class CustomerActivation(models.Model):
+    account = models.OneToOneField(
+        "core.Account", on_delete=models.PROTECT, related_name="customer_activation"
+    )
+    user = models.OneToOneField(
+        User, on_delete=models.PROTECT, related_name="customer_activation"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+
 class EmailVerificationChallenge(models.Model):
     account = models.OneToOneField(
         "core.Account", on_delete=models.PROTECT, related_name="email_challenge"

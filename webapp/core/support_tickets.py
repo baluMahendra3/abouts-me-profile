@@ -10,6 +10,7 @@ from django.utils import timezone
 from core.models import Account, Profile, SupportTicket, TicketNotification
 from core.pagination import before_created_at
 from identity.email_verification import normalize_email
+from identity.models import VerifiedEmail
 
 
 TICKET_PAGE_SIZE = 50
@@ -135,6 +136,30 @@ def create_ticket(
         return ticket
 
 
+def create_verified_account_ticket(
+    *, owner: Account, profile_id: UUID | None, operation_id: UUID, contact_email: str,
+    category: str, description: str, priority: str = SupportTicket.Priority.NORMAL,
+) -> SupportTicket:
+    """Create an account ticket only while its contact email remains verified."""
+    _, key = normalize_email(contact_email)
+    with transaction.atomic():
+        account = Account.objects.select_for_update().filter(pk=_owner_id(owner)).first()
+        if account is None:
+            raise TicketConflict("Ticket account is unavailable.")
+        verified = (
+            VerifiedEmail.objects.select_for_update()
+            .filter(account=account, address_key=key)
+            .first()
+        )
+        if verified is None:
+            raise TicketConflict("Ticket is unavailable or has changed.")
+        return create_ticket(
+            owner=account, profile_id=profile_id, operation_id=operation_id,
+            contact_email=verified.address, category=category, description=description,
+            priority=priority,
+        )
+
+
 def get_owned_ticket(*, owner: Account, ticket_id: UUID) -> SupportTicket:
     """Look up an account-scoped ticket; callers must authenticate the owner."""
     ticket = SupportTicket.objects.filter(pk=ticket_id, owner_id=_owner_id(owner)).first()
@@ -167,10 +192,10 @@ def list_owned_tickets(*, owner: Account, before: TicketListCursor | None = None
     return TicketListPage(tickets=summaries, next_cursor=next_cursor)
 
 
-def get_owned_ticket_updates(
+def get_owned_ticket_snapshot(
     *, owner: Account, ticket_id: UUID, after_revision: int = -1
-) -> TicketUpdatesPage:
-    """Return one page of account-scoped updates; callers must authenticate the owner."""
+) -> tuple[SupportTicket, TicketUpdatesPage]:
+    """Return a ticket and one update page from the same locked snapshot."""
     if type(after_revision) is not int or not -1 <= after_revision <= 9223372036854775807:
         raise ValueError("Update cursor must be a valid revision or -1.")
     owner_id = _owner_id(owner)
@@ -189,7 +214,17 @@ def get_owned_ticket_updates(
         )
         updates = tuple(TicketUpdate(*row) for row in rows[:TICKET_PAGE_SIZE])
         next_after = updates[-1].revision if len(rows) > TICKET_PAGE_SIZE else None
-        return TicketUpdatesPage(updates=updates, next_after_revision=next_after)
+        return ticket, TicketUpdatesPage(updates=updates, next_after_revision=next_after)
+
+
+def get_owned_ticket_updates(
+    *, owner: Account, ticket_id: UUID, after_revision: int = -1
+) -> TicketUpdatesPage:
+    """Return one page of account-scoped updates; callers must authenticate the owner."""
+    _, updates = get_owned_ticket_snapshot(
+        owner=owner, ticket_id=ticket_id, after_revision=after_revision
+    )
+    return updates
 
 
 def _change_owned_ticket(
@@ -251,6 +286,12 @@ def set_owned_ticket_priority(
         if ticket is None:
             raise TicketConflict("Ticket is unavailable or has changed.")
         if ticket.priority == priority:
+            matched = SupportTicket.objects.filter(
+                pk=ticket_id, owner_id=owner_id,
+                revision=expected_revision, priority=priority,
+            ).update(priority=priority)
+            if matched != 1:
+                raise TicketConflict("Ticket is unavailable or has changed.")
             return expected_revision
         updated = SupportTicket.objects.filter(
             pk=ticket_id, owner_id=owner_id, revision=expected_revision

@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from threading import Barrier
+from threading import Barrier, Event
 from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
@@ -17,12 +17,15 @@ from core.support_tickets import (
     TicketListCursor,
     close_owned_ticket,
     create_ticket,
+    create_verified_account_ticket,
     get_owned_ticket,
+    get_owned_ticket_snapshot,
     get_owned_ticket_updates,
     list_owned_tickets,
     reopen_owned_ticket,
     set_owned_ticket_priority,
 )
+from identity.models import VerifiedEmail
 
 
 class SupportTicketTests(TestCase):
@@ -46,6 +49,23 @@ class SupportTicketTests(TestCase):
         self.assertIsNone(guest_ticket.owner_id)
         self.assertIsNone(guest_ticket.profile_id)
         self.assertEqual(guest_ticket.status, SupportTicket.Status.OPEN)
+
+    def test_account_ticket_rechecks_verified_contact_ownership(self):
+        VerifiedEmail.objects.create(
+            account=self.owner, address="synthetic@example.com",
+            address_key="synthetic@example.com", verified_at=timezone.now(),
+        )
+        with self.assertRaises(TicketConflict):
+            create_verified_account_ticket(
+                owner=Account.objects.create(), profile_id=None, operation_id=uuid4(), **self.values
+            )
+        ticket = create_verified_account_ticket(
+            owner=self.owner, profile_id=self.profile.pk, operation_id=uuid4(),
+            **{**self.values, "contact_email": "SYNTHETIC@example.com"},
+        )
+        self.assertEqual(ticket.owner_id, self.owner.pk)
+        self.assertEqual(ticket.contact_email, "synthetic@example.com")
+        self.assertEqual(SupportTicket.objects.count(), 1)
 
     def test_only_the_owner_can_read_an_account_ticket(self):
         ticket = create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
@@ -278,6 +298,22 @@ class SupportTicketTests(TestCase):
                 priority="normal", **self.values,
             )
 
+    def test_no_op_priority_change_detects_a_concurrent_change(self):
+        ticket = create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
+        self.assertEqual(
+            set_owned_ticket_priority(
+                owner=self.owner, ticket_id=ticket.pk, expected_revision=0, priority="normal"
+            ),
+            0,
+        )
+        with patch.object(QuerySet, "update", return_value=0):
+            with self.assertRaises(TicketConflict):
+                set_owned_ticket_priority(
+                    owner=self.owner, ticket_id=ticket.pk, expected_revision=0, priority="normal"
+                )
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.priority, ticket.revision), ("normal", 0))
+
     def test_invalid_or_unauthorized_priority_changes_preserve_the_ticket(self):
         ticket = create_ticket(owner=self.owner, profile_id=None, operation_id=uuid4(), **self.values)
         for value in ("unknown", "", None):
@@ -296,6 +332,112 @@ class SupportTicketTests(TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class SupportTicketConcurrencyTests(TransactionTestCase):
+    def test_ticket_snapshot_and_updates_remain_consistent_during_priority_change(self):
+        owner = Account.objects.create()
+        ticket = create_ticket(
+            owner=owner, profile_id=None, operation_id=uuid4(),
+            contact_email="synthetic@example.com", category="Example issue",
+            description="Synthetic support request",
+        )
+        snapshot_locked = Event()
+        writer_started = Event()
+        release_snapshot = Event()
+        original_filter = TicketNotification.objects.filter
+
+        def delayed_filter(*args, **kwargs):
+            snapshot_locked.set()
+            if not release_snapshot.wait(timeout=10):
+                raise TimeoutError("Snapshot was not released.")
+            return original_filter(*args, **kwargs)
+
+        def snapshot():
+            close_old_connections()
+            try:
+                return get_owned_ticket_snapshot(owner=owner, ticket_id=ticket.pk)
+            finally:
+                connections["default"].close()
+
+        def change():
+            close_old_connections()
+            try:
+                if not snapshot_locked.wait(timeout=10):
+                    raise TimeoutError("Ticket snapshot was not locked.")
+                writer_started.set()
+                return set_owned_ticket_priority(
+                    owner=owner, ticket_id=ticket.pk, expected_revision=0, priority="high"
+                )
+            finally:
+                connections["default"].close()
+
+        with patch.object(TicketNotification.objects, "filter", side_effect=delayed_filter):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(snapshot)
+                second = pool.submit(change)
+                if not writer_started.wait(timeout=10):
+                    release_snapshot.set()
+                    raise TimeoutError("Priority writer did not start.")
+                release_snapshot.set()
+                snapshot_ticket, updates = first.result(timeout=30)
+                self.assertEqual(second.result(timeout=30), 1)
+        self.assertEqual((snapshot_ticket.priority, snapshot_ticket.revision), ("normal", 0))
+        self.assertEqual([update.revision for update in updates.updates], [0])
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.priority, ticket.revision), ("high", 1))
+
+    def test_no_op_priority_conflicts_after_a_competing_change(self):
+        owner = Account.objects.create()
+        ticket = create_ticket(
+            owner=owner, profile_id=None, operation_id=uuid4(),
+            contact_email="synthetic@example.com", category="Example issue",
+            description="Synthetic support request",
+        )
+        reached_update = Event()
+        release_update = Event()
+        original_update = QuerySet.update
+
+        def delayed_update(queryset, **changes):
+            if queryset.model is SupportTicket and changes == {"priority": "normal"}:
+                reached_update.set()
+                if not release_update.wait(timeout=10):
+                    raise TimeoutError("Concurrent priority update did not finish.")
+            return original_update(queryset, **changes)
+
+        def no_op():
+            close_old_connections()
+            try:
+                try:
+                    set_owned_ticket_priority(
+                        owner=owner, ticket_id=ticket.pk, expected_revision=0, priority="normal"
+                    )
+                    return "success"
+                except TicketConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        def change():
+            close_old_connections()
+            try:
+                if not reached_update.wait(timeout=10):
+                    raise TimeoutError("No-op priority update was not reached.")
+                return set_owned_ticket_priority(
+                    owner=owner, ticket_id=ticket.pk, expected_revision=0, priority="high"
+                )
+            finally:
+                release_update.set()
+                connections["default"].close()
+
+        with patch.object(QuerySet, "update", new=delayed_update):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(no_op)
+                second = pool.submit(change)
+                self.assertEqual((first.result(timeout=30), second.result(timeout=30)), ("conflict", 1))
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.priority, ticket.revision), ("high", 1))
+        self.assertEqual(
+            TicketNotification.objects.filter(ticket=ticket, kind="priority_changed").count(), 1
+        )
+
     def test_concurrent_guest_retries_create_one_ticket(self):
         operation_id = uuid4()
         barrier = Barrier(2)

@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import F
 from django.utils import timezone
 
+from core.address import normalize_draft_address
 from core.catalog import (
     ECONOMY_APPEARANCE_PRESETS,
     ECONOMY_SECTION_SLUGS,
@@ -127,6 +128,22 @@ def save_draft(
     )
 
 
+def save_draft_with_template(
+    *, owner: Account, draft_id: UUID, expected_revision: int,
+    content: Mapping[str, str], template_slug: str | None,
+) -> int:
+    """Save content and its compatible template in the same revision-checked write."""
+    cleaned = _validated_content(content, require_all_fields=True)
+    existing = _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    selected_template = template_slug if template_slug is not None else existing.template_slug
+    if selected_template is not None:
+        _validate_template(selected_template, cleaned["profile_type"])
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+        content=cleaned, template_slug=selected_template,
+    )
+
+
 def switch_draft_template(
     *, owner: Account, draft_id: UUID, expected_revision: int, template_slug: str
 ) -> int:
@@ -135,6 +152,24 @@ def switch_draft_template(
     _validate_template(template_slug, cleaned["profile_type"])
     return _write_draft(
         owner=owner, draft_id=draft_id, expected_revision=expected_revision, template_slug=template_slug
+    )
+
+
+def draft_desired_address(draft: Draft) -> str | None:
+    normalized = normalize_draft_address(draft.desired_address)
+    if normalized != draft.desired_address:
+        raise ValidationError("Stored draft address is invalid.")
+    return normalized
+
+
+def set_draft_desired_address(
+    *, owner: Account, draft_id: UUID, expected_revision: int, name: str | None
+) -> int:
+    normalized = normalize_draft_address(name)
+    _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+        desired_address=normalized,
     )
 
 

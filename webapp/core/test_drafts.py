@@ -19,6 +19,7 @@ from django.test import TestCase, TransactionTestCase
 from core import drafts as draft_service
 from core import draft_reviews as review_service
 from core.draft_reviews import DraftReviewConflict, extend_draft_review, review_at
+from core.draft_editing import DraftEdits, open_or_create_edited_draft, save_edited_draft
 from core.drafts import (
     DraftWriteConflict,
     create_draft,
@@ -28,6 +29,7 @@ from core.drafts import (
     rename_draft_section,
     save_draft,
     set_draft_appearance,
+    set_draft_desired_address,
     set_draft_section_text,
     select_draft_sections,
     set_draft_search_metadata,
@@ -35,6 +37,100 @@ from core.drafts import (
     validate_draft_content_for_publication,
 )
 from core.models import Account, Draft
+
+
+class DraftEditingContractTests(TestCase):
+    def setUp(self):
+        self.owner = Account.objects.create()
+        self.content = {
+            "profile_type": "general",
+            "title": "Original",
+            "role_or_category": "",
+            "description": "Original description",
+            "custom_text": "",
+        }
+
+    def edits(self, **changes):
+        values = {
+            "content": {**self.content, "title": "Changed"},
+            "template_slug": None,
+            "sections": None,
+            "section_order": None,
+            "section_titles": None,
+            "section_texts": None,
+            "presentation": None,
+        }
+        return DraftEdits(**{**values, **changes})
+
+    def test_application_service_rejects_cross_owner_and_stale_edits(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        other = Account.objects.create()
+        for owner, revision in ((other, 0), (self.owner, 1)):
+            with self.subTest(owner=owner.pk, revision=revision):
+                with self.assertRaises(DraftWriteConflict):
+                    save_edited_draft(
+                        owner=owner, draft_id=draft.pk, expected_revision=revision,
+                        edits=self.edits(),
+                    )
+        draft.refresh_from_db()
+        self.assertEqual(draft.content, self.content)
+        self.assertEqual(draft.revision, 0)
+
+    def test_incomplete_section_contract_rolls_back_content(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        for edits in (
+            self.edits(section_order=("about",)),
+            self.edits(section_titles={"about": "Name"}),
+        ):
+            with self.subTest(edits=edits), self.assertRaises(ValidationError):
+                save_edited_draft(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0, edits=edits,
+                )
+        draft.refresh_from_db()
+        self.assertEqual(draft.content, self.content)
+        self.assertEqual(draft.revision, 0)
+
+    def test_create_or_open_contract_does_not_replace_existing_draft(self):
+        original = create_draft(owner=self.owner, content=self.content)
+        returned, created = open_or_create_edited_draft(owner=self.owner, edits=self.edits())
+        self.assertFalse(created)
+        self.assertEqual(returned.pk, original.pk)
+        original.refresh_from_db()
+        self.assertEqual(original.content, self.content)
+        self.assertEqual(original.revision, 0)
+
+    def test_category_and_template_change_is_atomic_and_revision_checked(self):
+        draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        changes = self.edits(
+            content={**self.content, "profile_type": "business", "role_or_category": "Example"},
+            template_slug="business-modern",
+        )
+        revision = save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0, edits=changes,
+        )
+        self.assertEqual(revision, 1)
+        draft.refresh_from_db()
+        self.assertEqual(draft.content["profile_type"], "business")
+        self.assertEqual(draft.template_slug, "business-modern")
+        with self.assertRaises(DraftWriteConflict):
+            save_edited_draft(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0, edits=self.edits(),
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.content["profile_type"], "business")
+        self.assertEqual(draft.template_slug, "business-modern")
+
+    def test_category_change_rejects_an_incompatible_existing_template(self):
+        draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        changes = self.edits(content={**self.content, "profile_type": "business"})
+        with self.assertRaises(ValidationError):
+            save_edited_draft(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0, edits=changes,
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.content, self.content)
+        self.assertEqual(draft.template_slug, "general-simple")
+        self.assertEqual(draft.revision, 0)
 
 
 class DraftStorageTests(TestCase):
@@ -97,6 +193,45 @@ class DraftStorageTests(TestCase):
     def test_incomplete_content_can_start_a_draft(self):
         draft = create_draft(owner=self.owner, content={"profile_type": "general"})
         self.assertEqual(draft.content["title"], "")
+
+    def test_desired_address_is_unreserved_and_can_remain_incomplete(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        revision = set_draft_desired_address(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0, name="MY-"
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.desired_address, "my-")
+        self.assertEqual(draft.content, self.content)
+        other = Account.objects.create()
+        other_draft = create_draft(owner=other, content=self.content)
+        set_draft_desired_address(
+            owner=other, draft_id=other_draft.pk, expected_revision=0, name="my-"
+        )
+        with self.assertRaises(DraftWriteConflict):
+            set_draft_desired_address(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0, name="new-name"
+            )
+        with self.assertRaises(ValidationError):
+            set_draft_desired_address(
+                owner=self.owner, draft_id=draft.pk, expected_revision=revision, name="x" * 101
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.desired_address, "my-")
+        self.assertEqual(draft.revision, revision)
+
+    def test_invalid_unicode_draft_address_is_preserved_for_correction(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        revision = set_draft_desired_address(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0, name="\u00c4bc_"
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.desired_address, "\u00c4bc_")
+        revision = set_draft_desired_address(
+            owner=self.owner, draft_id=draft.pk, expected_revision=revision, name=""
+        )
+        draft.refresh_from_db()
+        self.assertIsNone(draft.desired_address)
+        self.assertEqual(draft.revision, revision)
 
     def test_appearance_choice_survives_content_and_template_edits(self):
         content = {**self.content, "profile_type": "professional", "role_or_category": "Example"}
@@ -740,6 +875,56 @@ class DraftConcurrencyTests(TransactionTestCase):
         self.assertIn(
             (self.draft.content["title"], self.draft.section_order),
             (("Updated", []), ("Synthetic example", ["about"])),
+        )
+        self.assertEqual(self.draft.content["custom_text"], "Preserve this")
+
+    def test_content_and_desired_address_changes_do_not_overwrite_each_other(self):
+        results = self.run_competing_writes(
+            lambda: save_draft(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                content={**self.content, "title": "Updated"},
+            ),
+            lambda: set_draft_desired_address(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0, name="my-name",
+            ),
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.revision, 1)
+        self.assertIn(
+            (self.draft.content["title"], self.draft.desired_address),
+            (("Updated", None), ("Synthetic example", "my-name")),
+        )
+        self.assertEqual(self.draft.content["custom_text"], "Preserve this")
+
+    def test_competing_category_changes_keep_content_and_template_consistent(self):
+        def changes(category, template):
+            return DraftEdits(
+                content={**self.content, "profile_type": category},
+                template_slug=template,
+                sections=None,
+                section_order=None,
+                section_titles=None,
+                section_texts=None,
+                presentation=None,
+            )
+
+        results = self.run_competing_writes(
+            lambda: save_edited_draft(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                edits=changes("business", "business-modern"),
+            ),
+            lambda: save_edited_draft(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                edits=changes("professional", "professional-modern"),
+            ),
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.revision, 1)
+        self.assertIn(
+            (self.draft.content["profile_type"], self.draft.template_slug),
+            (("business", "business-modern"), ("professional", "professional-modern")),
         )
         self.assertEqual(self.draft.content["custom_text"], "Preserve this")
 

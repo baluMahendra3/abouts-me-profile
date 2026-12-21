@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}
+{% load tz %}
+{% block title %}Contact inbox - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Contact inbox</h1>
+<p class="notice">This inbox is for development testing. Public contact forms and replies are not available yet.</p>
+<p><a href="{% url 'account' %}">Back to your account</a></p>
+<p><a href="{% url 'contact-settings' %}">Contact form settings</a></p>
+{% if page.requests %}
+<ul class="cards">
+  {% for item in page.requests %}
+  <li class="card">
+    <h2 class="preview-text"><a href="{% url 'contact-detail' item.request_id %}">{{ item.visitor_name }}</a></h2>
+    <p>{% if item.is_read %}Read{% else %}Unread{% endif %}</p>
+    <p>Received <time datetime="{{ item.created_at|utc|date:'c' }}">{{ item.created_at|utc|date:"j M Y, H:i" }} UTC</time></p>
+    <p class="preview-text">Profile reference: {{ item.profile_id }}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>No contact requests are available on this page.</p>
+{% endif %}
+{% if next_url %}<p><a href="{{ next_url }}">Older requests</a></p>{% endif %}
+{% endblock %}

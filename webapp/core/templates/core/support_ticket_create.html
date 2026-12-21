@@ -1,0 +1,34 @@
+{% extends "core/base.html" %}
+{% block title %}Create a test ticket - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Create a test ticket</h1>
+<p class="notice">Development testing only. This ticket is not sent to a support team. Use synthetic data only.</p>
+<p>Do not enter passwords, verification codes or payment-card details.</p>
+<p><a href="{% url 'support-ticket-list' %}">Back to support tickets</a></p>
+{% if verified_required %}
+<p role="alert">A verified email is required before creating a ticket.</p>
+{% else %}
+{% if form.errors %}
+<div class="form-errors" role="alert">
+  <h2>Your ticket needs attention</h2>
+  {{ form.non_field_errors }}
+  {% for field in form %}
+    {% for error in field.errors %}<p>{% if not field.is_hidden %}<a href="#{{ field.id_for_label }}">{{ field.label }}</a>: {% endif %}{{ error }}</p>{% endfor %}
+  {% endfor %}
+</div>
+{% endif %}
+<form id="support-ticket-form" method="post">
+  {% csrf_token %}
+  {{ form.operation_id }}
+  {% for field in form.visible_fields %}
+  <p>
+    {{ field.label_tag }}<br>
+    {{ field }}
+    {% if field.help_text %}<br><small>{{ field.help_text }}</small>{% endif %}
+  </p>
+  {% endfor %}
+  <button type="submit">Save test ticket</button>
+</form>
+{% endif %}
+{% endblock %}

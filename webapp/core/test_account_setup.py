@@ -15,7 +15,7 @@ from core.models import Account
 from identity.account_setup import begin_inactive_account_setup
 from identity.credentials import IdentityLinkConflict, provision_inactive_password_identity
 from identity.email_verification import EmailVerificationError, verify_email
-from identity.models import EmailVerificationChallenge, VerifiedEmail
+from identity.models import CustomerActivation, EmailVerificationChallenge, VerifiedEmail
 
 
 TEST_PASSWORD = "Synthetic!Passphrase2026"
@@ -56,6 +56,7 @@ class AccountSetupTests(TestCase):
             self.assertIsNone(self.account.user_id)
             self.assertEqual(get_user_model().objects.count(), 0)
             self.assertFalse(EmailVerificationChallenge.objects.exists())
+            self.assertFalse(CustomerActivation.objects.exists())
 
     def test_challenge_write_failure_rolls_back_identity_and_preserves_caller(self):
         with patch.object(
@@ -72,6 +73,7 @@ class AccountSetupTests(TestCase):
         self.assertIsNone(self.account.user_id)
         self.assertEqual(get_user_model().objects.count(), 0)
         self.assertFalse(EmailVerificationChallenge.objects.exists())
+        self.assertFalse(CustomerActivation.objects.exists())
 
     def test_outer_transaction_rollback_leaves_no_identity_or_challenge(self):
         with transaction.atomic():
@@ -85,6 +87,7 @@ class AccountSetupTests(TestCase):
         self.assertIsNone(self.account.user_id)
         self.assertEqual(get_user_model().objects.count(), 0)
         self.assertFalse(EmailVerificationChallenge.objects.exists())
+        self.assertFalse(CustomerActivation.objects.exists())
 
     def test_existing_link_or_missing_account_is_not_replaced(self):
         original = provision_inactive_password_identity(

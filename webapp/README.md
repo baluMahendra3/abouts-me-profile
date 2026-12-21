@@ -19,7 +19,8 @@ mobile or desktop widths, scrolling horizontally where necessary; this is not
 a full device simulation. Without JavaScript, the Update preview button submits
 to the server and the preview fits the available width. Users can switch
 between examples in the same category without losing entered text;
-cross-category switching is not yet available. On a validation error, the
+cross-category switching is not yet available in that temporary preview.
+On a validation error, the
 preview lists links to the affected
 fields and retains a compatible template choice for retry. The public pages
 also have shared navigation and a keyboard skip link. Nothing in this demo is
@@ -28,21 +29,22 @@ The temporary preview also offers provisional font/color presets and
 approximate search and social-sharing examples. It has no image support and
 does not publish or submit anything to search engines. Preview responses ask
 search engines not to index them; this is not a privacy guarantee.
-Customer sign-in, a saved-profile editor, payments, production deployment and
-other launch features are not implemented. An internal, unexposed draft-storage
+Signup, payments, production deployment and other launch features are not
+implemented. Customer sign-in and the basic saved-draft editor are disabled by
+default and remain development groundwork. An internal draft-storage
 foundation validates initial Economy text, returns an existing draft without
-overwriting it, supports same-category template selection and prevents stale
-saves. It also stores an ordered selection of up to five Economy sections and
+overwriting it, supports category/template changes and prevents stale saves.
+It also stores an ordered selection of up to five Economy sections and
 their custom names without deleting existing draft text or hidden names.
 Section names use a provisional 100-character limit. Existing drafts start
-with no selected sections or custom names; section editing is not connected to
-a customer interface. Internal revision-checked drafts can store About, Services
+with no selected sections or custom names; the development editor supports
+section selection, renaming and reordering. Drafts can store About, Services
 and Achievements text, including hidden text, with a provisional 2,000-character
 limit per section. The temporary example does not save to these drafts.
 Internal drafts can retain a preset and custom search title/description.
 Without custom values, search metadata is derived from profile text and
-limited to 60 and 200 characters respectively. These draft settings are not
-connected to a customer editor or publication.
+limited to 60 and 200 characters respectively. The development editor can
+change these settings; they are not connected to publication.
 An internal coupon calculation helper handles one fixed or percentage discount
 against a profile charge, using integer paise and a provisional half-up rule
 for percentage discounts. A separate precheck evaluates supplied expiry, usage
@@ -79,22 +81,37 @@ database. Set `ABOUTS_MAINTENANCE_MODE=1` before startup to enable it, or `0`
 to disable it; restart the application after changing the setting. Other
 values fail startup. It cannot display if the application itself is down and
 is not an automatic outage detector.
+Optional health endpoints are disabled by default. Set
+`ABOUTS_HEALTH_ENDPOINTS_ENABLED=1` before startup to enable
+`/_health/live/` and `/_health/database/`; other values fail startup.
+Liveness checks only that the process can respond, including during maintenance.
+The database endpoint checks only a simple database query and returns 503 on
+failure or while maintenance mode is enabled. Neither endpoint proves that
+migrations, customer journeys, payments or external providers work. Restrict
+access at the deployment boundary and define timeouts and monitoring before use.
 Internal support-ticket storage supports synthetic account or guest requests,
 retry IDs, requester priority and limited account-owned status changes. The
 priority choices are provisional. Relevant writes queue undelivered notification
 events, and trusted callers can list account-owned tickets and events in bounded pages;
-older tickets are not backfilled. It is not a public ticket system:
-authentication, guest OTP, staff priority changes, notifications, attachments,
-retention and privacy safeguards are not implemented. Use synthetic data only.
+older tickets are not backfilled. The default-off development account area can
+create and view its own test tickets using a verified account email and
+idempotent retry ID, change their provisional priority and view recorded
+updates in bounded pages. Historical tickets may have incomplete updates.
+These records do not prove notification delivery; tickets are not sent to a support team. Guest access,
+production-ready authentication, staff actions, notifications, attachments,
+retention and privacy safeguards remain open. Use synthetic data only.
 An internal support-hours helper treats two business days as 18 staffed hours
 and requires a supplied holiday calendar. This interpretation and the calendar
 need confirmation; it is not connected to customer response targets.
 Internal contact-request storage supports synthetic requests, owner-scoped
 lookup, bounded inbox listings, read/unread changes and undelivered notification
 events. A revision-checked owner setting defaults the form off and preserves
-saved requests when disabled. It has no public form, verified disclosure,
-publication check, authenticated inbox, delivery, replies, abuse controls or
-retention; use synthetic data only.
+saved requests when disabled. The default-off development account area now
+includes an owner-scoped inbox and profile settings, with UTC timestamps and
+revision-checked changes. These screens use profile IDs because customer profile
+management is not complete. They do not enable a public form or deliver
+messages. Verified disclosure, publication checks, delivery, replies, abuse
+controls and retention remain open; use synthetic data only.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or
 check contact verification, MFA or payment.
@@ -104,8 +121,10 @@ Internal profile records can capture revision-checked draft snapshots without
 publishing or changing the draft. A selected snapshot can restore a draft if
 the account has none; an existing draft is returned unchanged. Snapshot capture
 accepts an operation ID for safe retries; this does not make publication or
-payment idempotent. Version 1 snapshots restore empty section text; version 2
-retains it. Snapshots can contain unselected draft text and must not be
+payment idempotent. Version 1 snapshots restore empty section text; versions 2
+and 3 retain it. Version 3 also retains the unreserved draft address choice;
+versions 1 and 2 restore no address choice. Snapshots can contain unselected
+draft text and an address choice and must not be
 served directly. An internal owner-scoped preview projects only selected
 sections, but is not a public profile. Publication authorization, payment,
 visibility and customer-data safeguards are not implemented.
@@ -116,32 +135,68 @@ before real customer use. No administrator interface, reminder delivery,
 authorization or audit trail is implemented. Internal reminder candidates and
 events cover the seven-day window and can be checked for stale review dates;
 they do not send notifications or guarantee delivery seven days before review.
-A custom Django user model and optional account link are internal groundwork;
-no login, signup, session or MFA flow is available.
+A custom Django user model and optional account link are internal groundwork.
+A development sign-in flow can create a session only when explicitly enabled.
+The account page links to an owner-scoped editor for creating a draft and
+saving text, sections, category/template choices, appearance and search
+settings. Category changes retain stored common fields and hidden section text;
+a selected template must match the new category. With JavaScript, the editor
+has a live in-browser preview, mobile Edit/Preview controls and approximate
+mobile/desktop widths. It can also retain an incomplete, unreserved address
+choice; saving it does not change an existing reservation. It can show
+unsaved or invalid input and is not publication. Existing drafts autosave
+while the page is open; manual saving remains available without JavaScript.
+A separate private preview shows only the last saved draft and selected
+sections. Both show search and social examples without images. Validation,
+conflicts and handled write or network errors keep input in the open form; an interrupted
+response may have committed, so check the saved draft before retrying.
+Browser-closure recovery, media and publication are not implemented. Use
+synthetic data only; signup remains unavailable.
 Internal password provisioning creates inactive identities with Django password
 validation and hashing; it does not verify contact ownership or enable access.
 Internal email-verification operations support five-minute single-use tokens
-and international addresses. They do not send email or expose login, and must
-not be used with real customer data until provider and privacy safeguards are
-implemented. An internal setup operation creates the inactive identity and
-verification challenge atomically; it is not customer signup. Use Python 3.12
-for the documented setup.
+and international addresses. They do not send email. Verified identities can
+use the gated sign-in flow, but this is not customer signup and must not be used
+with real customer data until provider and privacy safeguards are implemented.
+An internal setup operation creates the inactive identity and verification
+challenge atomically. Newly provisioned identities receive a bound activation
+marker. A trusted internal operation activates only a non-staff password
+identity with a verified email and confirmed, readable authenticator; a later
+disabled identity is not automatically reactivated. This is not a public
+signup flow, mobile verification, a session or publication authorization.
+Pre-existing identities receive no marker automatically and need a separately
+reviewed reconciliation. The new activation migration creates a table;
+rolling it back would discard activation history and requires backup and
+approval. No existing database was migrated by these development changes.
+Use Python 3.12 for the documented setup.
 Internal authenticator enrollment encrypts its secret using a separate
-`ABOUTS_MFA_ENCRYPTION_KEY` and checks time-based codes. It does not expose
-sign-in, rate limiting, recovery, key rotation or a customer interface; do not
-use it with real customer data. The key must be a securely managed Fernet key,
+`ABOUTS_MFA_ENCRYPTION_KEY` and checks time-based codes. Enrollment, recovery,
+key rotation and customer setup UI are not exposed; sign-in is gated and does
+not make the system production-ready. Do not use it with real customer data.
+The key must be a securely managed Fernet key,
 separate from the Django secret, and must never be committed or logged. Losing
 or changing it makes existing secrets unreadable; rotation and recovery
 procedures remain undesigned.
 An internal lockout service records failures and models the five-attempt,
 30-minute restriction. It creates an undelivered notice event for each new
 lockout. An internal check can resolve a verified email and combine password,
-authenticator and lockout checks in one transaction. It does not create a
-session, expose sign-in or send alerts. Records have no automatic retention
-cleanup; do not use this with real customer data before privacy, notification,
-anti-enumeration and public authentication safeguards are designed.
+authenticator and lockout checks in one transaction. A gated development
+sign-in route can create a session after those checks; it does not send alerts.
+Records have no automatic retention cleanup; do not use this with real customer
+data before privacy, notification, anti-enumeration and public authentication
+safeguards are designed.
 The address-format checker normalizes case and checks basic name rules and
-reserved names. It cannot check availability or reserve an address.
+reserved names. By default it does not check availability or reserve an address.
+For synthetic development testing only, set
+`ABOUTS_ADDRESS_AVAILABILITY_ENABLED=1` before startup to add a point-in-time
+database check, with live feedback when JavaScript is available and a manual
+fallback. A result is not a reservation or guarantee. Route conflicts,
+complete reserved-name policy and abuse controls remain open; keep this
+setting disabled for real customer use.
+Draft address choices may be incomplete or invalid and are never reservations.
+Publication must independently validate and reserve a name. The draft-address
+migration adds a nullable field; rollback would discard stored choices and
+requires backup and approval. No existing database was migrated by this work.
 Separate internal address storage supports a point-in-time availability check
 and transaction-bound reservation and confirmed address changes for synthetic
 profiles. It is not connected to the public checker or publication and does not
@@ -184,6 +239,18 @@ This setup is for local development only. Production secrets, allowed hosts,
 HTTPS, database provisioning, backups, deployment and operational controls
 must be designed and verified before deployment. `ABOUTS_DEBUG=1` enables
 Django's development debug mode and must not be used in production.
+
+The customer sign-in and account-session slice is disabled unless
+`ABOUTS_CUSTOMER_SIGN_IN_ENABLED=1` is set before startup. It requires a verified
+email, password and enrolled authenticator; sign-out is POST-only. This is
+development groundwork, including the draft editor, not production-ready authentication: email delivery,
+signup, account recovery, anti-enumeration, session policy and independent
+security/privacy review remain open. Keep it disabled outside controlled
+synthetic testing. Django database sessions are enabled; run
+`.\.venv\Scripts\python webapp\manage.py migrate` before testing this feature.
+
+The [Release 1 architecture](../docs/release-1-architecture.md) describes the
+current application, the target design and outstanding launch gates.
 
 ## Automated checks
 

@@ -78,6 +78,12 @@ def set_contact_form_enabled(
     if profile is None:
         raise ContactConflict("Contact request is unavailable or has changed.")
     if profile.contact_form_enabled is enabled:
+        matched = Profile.objects.filter(
+            pk=profile_id, owner_id=owner_id,
+            contact_form_revision=expected_revision, contact_form_enabled=enabled,
+        ).update(contact_form_enabled=enabled)
+        if matched != 1:
+            raise ContactConflict("Contact request is unavailable or has changed.")
         return expected_revision
     updated = Profile.objects.filter(
         pk=profile_id, owner_id=owner_id, contact_form_revision=expected_revision
@@ -196,6 +202,12 @@ def set_contact_read_state(
     if contact is None:
         raise ContactConflict("Contact request is unavailable or has changed.")
     if contact.is_read is is_read:
+        matched = ContactRequest.objects.filter(
+            pk=request_id, profile__owner_id=owner_id,
+            revision=expected_revision, is_read=is_read,
+        ).update(is_read=is_read)
+        if matched != 1:
+            raise ContactConflict("Contact request is unavailable or has changed.")
         return expected_revision
     updated = ContactRequest.objects.filter(
         pk=request_id, profile__owner_id=owner_id, revision=expected_revision

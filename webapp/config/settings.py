@@ -39,9 +39,33 @@ def maintenance_mode_enabled():
     return value == "1"
 
 
+def customer_sign_in_enabled():
+    value = os.environ.get("ABOUTS_CUSTOMER_SIGN_IN_ENABLED", "0")
+    if value not in ("0", "1"):
+        raise ImproperlyConfigured("ABOUTS_CUSTOMER_SIGN_IN_ENABLED must be 0 or 1")
+    return value == "1"
+
+
+def health_endpoints_enabled():
+    value = os.environ.get("ABOUTS_HEALTH_ENDPOINTS_ENABLED", "0")
+    if value not in ("0", "1"):
+        raise ImproperlyConfigured("ABOUTS_HEALTH_ENDPOINTS_ENABLED must be 0 or 1")
+    return value == "1"
+
+
+def address_availability_enabled():
+    value = os.environ.get("ABOUTS_ADDRESS_AVAILABILITY_ENABLED", "0")
+    if value not in ("0", "1"):
+        raise ImproperlyConfigured("ABOUTS_ADDRESS_AVAILABILITY_ENABLED must be 0 or 1")
+    return value == "1"
+
+
 SECRET_KEY = required_env("ABOUTS_SECRET_KEY")
 DEBUG = os.environ.get("ABOUTS_DEBUG") == "1"
 ABOUTS_MAINTENANCE_MODE = maintenance_mode_enabled()
+ABOUTS_CUSTOMER_SIGN_IN_ENABLED = customer_sign_in_enabled()
+ABOUTS_HEALTH_ENDPOINTS_ENABLED = health_endpoints_enabled()
+ABOUTS_ADDRESS_AVAILABILITY_ENABLED = address_availability_enabled()
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get(
@@ -53,6 +77,7 @@ ALLOWED_HOSTS = [
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
+    "django.contrib.sessions",
     "identity",
     "core",
 ]
@@ -67,8 +92,10 @@ AUTH_PASSWORD_VALIDATORS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "core.middleware.MaintenanceModeMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 ROOT_URLCONF = "config.urls"
@@ -76,6 +103,13 @@ TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "config.context_processors.customer_sign_in",
+            ]
+        },
     }
 ]
 DATABASES = {"default": database_settings()}

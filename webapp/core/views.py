@@ -1,11 +1,12 @@
 from django import forms
+from django.conf import settings
+from django.contrib.auth import login, logout
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponseBadRequest
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 
-from core.address import ProfileAddressForm
 from core.catalog import (
     DEFAULT_ECONOMY_APPEARANCE,
     ECONOMY_APPEARANCE_PRESETS,
@@ -24,6 +25,71 @@ from core.profile_content import (
     resolve_search_metadata,
     validate_economy_sections,
 )
+from identity.password_authentication import (
+    authenticate_verified_email_password_and_authenticator,
+)
+
+
+class SignInForm(forms.Form):
+    email = forms.EmailField(
+        max_length=254,
+        label="Verified email",
+        widget=forms.EmailInput(attrs={"autocomplete": "username"}),
+    )
+    password = forms.CharField(
+        max_length=1024,
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+    authenticator_code = forms.RegexField(
+        regex=r"^[0-9]{6}$",
+        label="Authenticator code",
+        widget=forms.TextInput(
+            attrs={"autocomplete": "one-time-code", "inputmode": "numeric"}
+        ),
+    )
+
+
+def _require_customer_sign_in():
+    if not settings.ABOUTS_CUSTOMER_SIGN_IN_ENABLED:
+        raise Http404("Customer sign-in is not available.")
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def sign_in(request):
+    _require_customer_sign_in()
+    if request.user.is_authenticated:
+        return redirect("account")
+
+    form = SignInForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = authenticate_verified_email_password_and_authenticator(
+            address=form.cleaned_data["email"],
+            password=form.cleaned_data["password"],
+            code=form.cleaned_data["authenticator_code"],
+        )
+        if user is not None:
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            return redirect("account")
+        form.add_error(None, "Email, password, or authenticator code was not accepted.")
+    return render(request, "core/sign_in.html", {"form": form})
+
+
+@never_cache
+@require_http_methods(["GET"])
+def account_home(request):
+    _require_customer_sign_in()
+    if not request.user.is_authenticated:
+        return redirect("sign-in")
+    return render(request, "core/account.html")
+
+
+@never_cache
+@require_POST
+def sign_out(request):
+    logout(request)
+    return redirect("sign-in")
 
 
 def index(request):
@@ -269,17 +335,3 @@ def try_template(request, slug):
     )
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response
-
-
-@never_cache
-@require_http_methods(["GET", "POST"])
-def address_format(request):
-    form = ProfileAddressForm(request.POST if request.method == "POST" else None)
-    checked_name = None
-    if request.method == "POST" and form.is_valid():
-        checked_name = form.cleaned_data["name"]
-    return render(
-        request,
-        "core/address.html",
-        {"form": form, "checked_name": checked_name},
-    )

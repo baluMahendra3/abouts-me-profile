@@ -1,0 +1,413 @@
+{% extends "core/base.html" %}
+{% block title %}Your draft - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>{% if editing %}Your draft{% else %}Start a draft{% endif %}</h1>
+<p class="notice">This is a private development draft. It is not published. Only one draft is allowed per account.</p>
+{% if editing %}
+<p>Changes save automatically while this page is open when JavaScript is available. You can also save manually.</p>
+<noscript><p>Autosave is unavailable without JavaScript. Use Save draft.</p></noscript>
+<p id="draft-save-state" role="status" aria-live="polite">No unsaved changes.</p>
+<div id="draft-save-errors" class="form-errors" role="alert" hidden></div>
+<p><button id="draft-save-retry" type="button" hidden>Retry saving</button></p>
+<p><a href="{% url 'draft-editor' %}" target="_blank" rel="noopener">Open your saved draft in a new tab</a></p>
+{% else %}
+<p>Save manually to create your draft. Choose a template matching its category.</p>
+{% endif %}
+<p>Publication is not available here yet.</p>
+{% if draft_exists %}<p><a href="{% url 'draft-preview' %}" target="_blank" rel="noopener">Preview your last saved draft in a new tab</a></p>{% endif %}
+{% if saved %}<p id="draft-saved-notice" role="status">Your draft was saved.</p>{% endif %}
+{% if form.errors %}
+<div class="form-errors" role="alert">
+  <h2>Your draft was not saved</h2>
+  {{ form.non_field_errors }}
+  {% for field in form %}
+    {% if field.errors %}
+      <p>{% if not field.is_hidden %}<a href="#{% if field.name == 'sections' %}id_sections_group{% else %}{{ field.id_for_label }}{% endif %}">{{ field.label }}</a>: {% endif %}{{ field.errors|striptags }}</p>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{% if draft_exists and form.errors %}
+<p><a href="{% url 'draft-editor' %}" target="_blank" rel="noopener">Open your existing draft in a new tab</a></p>
+{% endif %}
+<noscript><p>Live preview requires JavaScript. You can still save the draft and open its saved preview.</p></noscript>
+<div id="draft-preview-workspace">
+<div id="draft-preview-controls" class="preview-controls" aria-label="Draft preview mode" hidden>
+  <button id="draft-show-edit" type="button" aria-controls="draft-edit-panel" aria-pressed="true">Edit</button>
+  <button id="draft-show-preview" type="button" aria-controls="draft-live-preview" aria-pressed="false">Preview</button>
+</div>
+<div class="preview-layout">
+<section id="draft-edit-panel" aria-label="Edit draft">
+<form id="draft-form" method="post" action="{% url 'draft-editor' %}" data-has-unsaved="{% if form.errors %}true{% else %}false{% endif %}">
+  {% csrf_token %}
+  {{ form.revision }}
+  <input type="hidden" name="sections_present" value="1">
+  <input type="hidden" name="section_order_present" value="1">
+  <input type="hidden" name="section_details_present" value="1">
+  <input type="hidden" name="presentation_present" value="1">
+  <input type="hidden" name="address_present" value="1">
+  {% for field in form.visible_fields %}
+    {% if field.name == "sections" %}
+    <fieldset id="id_sections_group" tabindex="-1" aria-describedby="{{ field.auto_id }}_helptext">
+      <legend>{{ field.label }}</legend>
+      {{ field }}
+      <small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>
+    </fieldset>
+    {% elif field.name == "desired_address" %}
+    <p>
+      {{ field.label_tag }}<br>
+      {{ field }}<br>
+      <small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>
+    </p>
+    {% if address_availability_enabled %}
+    <p id="draft-address-live-status" role="status" aria-live="polite"></p>
+    {% else %}
+    <p>Availability checks are disabled in this development environment.</p>
+    {% endif %}
+    <p><a href="{% url 'address-format' %}" target="_blank" rel="noopener">Open the address checker in a new tab</a></p>
+    {% else %}
+    <p>
+      {{ field.label_tag }}<br>
+      {{ field }}
+      {% if field.help_text %}<br><small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
+    </p>
+    {% endif %}
+  {% endfor %}
+  <button type="submit" name="action" value="{% if editing %}save{% else %}create{% endif %}">Save draft</button>
+</form>
+</section>
+<section id="draft-live-preview" aria-label="Live draft preview" hidden>
+  <h2>Live preview</h2>
+  <p>This browser preview can include unsaved or invalid changes and is not a published profile.</p>
+  <fieldset id="draft-live-widths" class="preview-width-controls">
+    <legend>Preview width</legend>
+    <label><input type="radio" name="draft_live_width" value="fit" checked> Fit</label>
+    <label><input type="radio" name="draft_live_width" value="mobile"> Mobile (375px)</label>
+    <label><input type="radio" name="draft_live_width" value="desktop"> Desktop (960px)</label>
+  </fieldset>
+  <p>Widths are approximate; scroll horizontally if needed.</p>
+  <div id="draft-live-viewport" class="preview-viewport" data-preview-width="fit"
+       role="region" aria-label="Scrollable live draft preview" tabindex="0">
+    <article id="draft-live-article" class="example">
+      <header class="example-header">
+        <p id="draft-live-template" class="badge" hidden></p>
+        <h3 id="draft-live-title" class="preview-text"></h3>
+        <p id="draft-live-role" class="preview-text" hidden></p>
+        <p id="draft-live-description" class="preview-text"></p>
+      </header>
+      <nav id="draft-live-navigation" aria-label="Live draft section navigation" hidden><ul></ul></nav>
+      <div id="draft-live-sections">
+        {% for slug, label in live_preview_sections %}
+        <section id="draft-live-section-{{ slug }}" data-section="{{ slug }}" hidden>
+          <h4>{{ label }}</h4>
+          <p class="preview-text"></p>
+        </section>
+        {% endfor %}
+      </div>
+    </article>
+  </div>
+  <p id="draft-live-template-hint" hidden>Choose a template in the selected category to preview its appearance.</p>
+  <section class="search-example" aria-label="Live search example">
+    <h3>Search result example</h3>
+    <p>This is an approximation. No request is sent to search engines.</p>
+    <strong id="draft-live-search-title" class="preview-text"></strong>
+    <p id="draft-live-search-description" class="preview-text"></p>
+  </section>
+  <section class="search-example" aria-label="Live social sharing example">
+    <h3>Social sharing example</h3>
+    <p>No image is available in this preview.</p>
+    <strong id="draft-live-social-title" class="preview-text"></strong>
+    <p id="draft-live-social-description" class="preview-text"></p>
+  </section>
+</section>
+</div>
+</div>
+{{ live_preview_templates|json_script:"draft-live-templates" }}
+{{ live_preview_template|json_script:"draft-live-saved-template" }}
+{{ live_preview_order|json_script:"draft-live-saved-order" }}
+{{ live_preview_limits|json_script:"draft-live-limits" }}
+{% if address_availability_enabled %}
+{% include "core/address_live_script.html" with form_id="draft-form" input_id="id_desired_address" status_id="draft-address-live-status" hint_id="id_desired_address_helptext" check_initial=True %}
+{% endif %}
+<script>
+(() => {
+  const form = document.getElementById("draft-form");
+  const workspace = document.getElementById("draft-preview-workspace");
+  const editPanel = document.getElementById("draft-edit-panel");
+  const previewPanel = document.getElementById("draft-live-preview");
+  const controls = document.getElementById("draft-preview-controls");
+  const editButton = document.getElementById("draft-show-edit");
+  const previewButton = document.getElementById("draft-show-preview");
+  const viewport = document.getElementById("draft-live-viewport");
+  const article = document.getElementById("draft-live-article");
+  const sectionList = document.getElementById("draft-live-sections");
+  const navigation = document.getElementById("draft-live-navigation");
+  const templates = JSON.parse(document.getElementById("draft-live-templates").textContent);
+  const limits = JSON.parse(document.getElementById("draft-live-limits").textContent);
+  const mobile = window.matchMedia("(max-width: 700px)");
+  let savedTemplate = JSON.parse(document.getElementById("draft-live-saved-template").textContent);
+  let savedOrder = JSON.parse(document.getElementById("draft-live-saved-order").textContent);
+  let active = "edit";
+
+  function value(name) {
+    return form.elements.namedItem(name).value;
+  }
+
+  function orderedSections(selected, positions, existing) {
+    const result = [];
+    for (const slug of [...positions, ...existing, ...selected]) {
+      if (selected.includes(slug) && !result.includes(slug)) result.push(slug);
+    }
+    return result;
+  }
+
+  function updatePreview() {
+    const title = value("title");
+    const description = value("description");
+    const role = value("role_or_category");
+    document.getElementById("draft-live-title").textContent = title || "Your title";
+    document.getElementById("draft-live-description").textContent = description;
+    const roleElement = document.getElementById("draft-live-role");
+    roleElement.textContent = role;
+    roleElement.hidden = !role;
+
+    const slug = value("template_slug") || savedTemplate;
+    const template = templates.find(
+      item => item.slug === slug && item.category.toLowerCase() === value("profile_type")
+    );
+    article.className = template ? `example ${template.style}` : "example";
+    article.dataset.preset = value("appearance_preset");
+    const templateLabel = document.getElementById("draft-live-template");
+    templateLabel.textContent = template ? template.name : "";
+    templateLabel.hidden = !template;
+    document.getElementById("draft-live-template-hint").hidden = Boolean(template);
+
+    const selected = Array.from(
+      form.querySelectorAll('input[name="sections"]:checked'), input => input.value
+    );
+    const positions = Array.from(
+      form.querySelectorAll('select[name^="section_position_"]'), input => input.value
+    );
+    const ordered = orderedSections(selected, positions, savedOrder);
+    for (const section of sectionList.children) section.hidden = true;
+    const links = navigation.querySelector("ul");
+    links.replaceChildren();
+    for (const sectionSlug of ordered) {
+      const section = document.getElementById(`draft-live-section-${sectionSlug}`);
+      if (!section) continue;
+      const sectionTitle = value(`section_title_${sectionSlug}`);
+      const textField = form.elements.namedItem(`section_text_${sectionSlug}`);
+      const text = sectionSlug === "custom" ? value("custom_text") : (textField ? textField.value : "");
+      section.querySelector("h4").textContent = sectionTitle;
+      section.querySelector("p").textContent = text;
+      section.hidden = false;
+      sectionList.appendChild(section);
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = `#draft-live-section-${sectionSlug}`;
+      link.textContent = sectionTitle;
+      item.appendChild(link);
+      links.appendChild(item);
+    }
+    navigation.hidden = links.childElementCount === 0;
+
+    const searchTitle = form.elements.namedItem("use_custom_search_title").checked
+      ? value("search_title") : Array.from(title).slice(0, limits.title).join("");
+    const searchDescription = form.elements.namedItem("use_custom_search_description").checked
+      ? value("search_description") : Array.from(description).slice(0, limits.description).join("");
+    document.getElementById("draft-live-search-title").textContent = searchTitle;
+    document.getElementById("draft-live-search-description").textContent = searchDescription;
+    document.getElementById("draft-live-social-title").textContent = title;
+    document.getElementById("draft-live-social-description").textContent = description;
+  }
+
+  function updatePanels() {
+    controls.hidden = !mobile.matches;
+    editPanel.hidden = mobile.matches && active !== "edit";
+    previewPanel.hidden = mobile.matches && active !== "preview";
+    editButton.setAttribute("aria-pressed", String(active === "edit"));
+    previewButton.setAttribute("aria-pressed", String(active === "preview"));
+  }
+
+  editButton.addEventListener("click", () => { active = "edit"; updatePanels(); });
+  previewButton.addEventListener("click", () => { active = "preview"; updatePanels(); });
+  mobile.addEventListener("change", updatePanels);
+  form.addEventListener("input", updatePreview);
+  form.addEventListener("change", updatePreview);
+  form.addEventListener("draft:saved", event => {
+    const detail = event.detail;
+    savedOrder = orderedSections(detail.sections, detail.positions, savedOrder);
+    if (detail.templateSlug) savedTemplate = detail.templateSlug;
+    updatePreview();
+  });
+  document.getElementById("draft-live-widths").addEventListener("change", event => {
+    if (event.target.name === "draft_live_width") {
+      viewport.dataset.previewWidth = event.target.value;
+    }
+  });
+  updatePreview();
+  workspace.dataset.liveReady = "true";
+  updatePanels();
+})();
+</script>
+{% if not editing %}
+<script>
+(() => {
+  const form = document.getElementById("draft-form");
+  let dirty = form.dataset.hasUnsaved === "true";
+  let submitting = false;
+  form.addEventListener("input", () => { dirty = true; });
+  form.addEventListener("change", () => { dirty = true; });
+  form.addEventListener("submit", () => { submitting = true; });
+  window.addEventListener("beforeunload", event => {
+    if (dirty && !submitting) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
+})();
+</script>
+{% endif %}
+{% if editing %}
+<script>
+(() => {
+  const form = document.getElementById("draft-form");
+  const state = document.getElementById("draft-save-state");
+  const errors = document.getElementById("draft-save-errors");
+  const retry = document.getElementById("draft-save-retry");
+  const previousNotice = document.getElementById("draft-saved-notice");
+  let dirty = form.dataset.hasUnsaved === "true";
+  let saving = false;
+  let blocked = false;
+  let editVersion = 0;
+  let timer;
+  if (dirty) state.textContent = "Unsaved changes. Review the errors and save again.";
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!saving && !blocked) timer = setTimeout(save, 1500);
+  }
+
+  function showErrors(result) {
+    errors.replaceChildren();
+    const list = document.createElement("ul");
+    for (const [name, messages] of Object.entries(result.errors || {})) {
+      for (const item of messages) {
+        const row = document.createElement("li");
+        const field = form.elements.namedItem(name);
+        const label = field && field.labels && field.labels.length
+          ? field.labels[0].textContent : name.replaceAll("_", " ");
+        row.textContent = name === "__all__" ? item.message : `${label}: ${item.message}`;
+        list.appendChild(row);
+      }
+    }
+    if (list.childElementCount) {
+      errors.appendChild(list);
+      errors.hidden = false;
+    } else {
+      errors.hidden = true;
+    }
+  }
+
+  async function save() {
+    if (!dirty || saving || blocked) return;
+    clearTimeout(timer);
+    saving = true;
+    retry.hidden = true;
+    errors.hidden = true;
+    state.textContent = "Saving your draft...";
+    const submittedVersion = editVersion;
+    const data = new FormData(form);
+    data.set("action", "save");
+    data.set("autosave", "1");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let reschedule = false;
+    try {
+      const response = await fetch(form.getAttribute("action"), {
+        method: "POST",
+        body: data,
+        credentials: "same-origin",
+        headers: {"Accept": "application/json"},
+        signal: controller.signal,
+      });
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) throw new Error("Unexpected save response");
+      const result = await response.json();
+      if (response.ok && result.status === "saved" && /^\d+$/.test(result.revision)) {
+        form.elements.namedItem("revision").value = result.revision;
+        form.dispatchEvent(new CustomEvent("draft:saved", {
+          detail: {
+            templateSlug: data.get("template_slug") || "",
+            sections: data.getAll("sections"),
+            positions: Array.from(
+              form.querySelectorAll('select[name^="section_position_"]'),
+              input => data.get(input.name) || ""
+            ),
+          },
+        }));
+        dirty = submittedVersion !== editVersion;
+        state.textContent = dirty ? "Saving newer changes..." : "Draft saved.";
+        reschedule = dirty;
+      } else if (result.status === "conflict") {
+        blocked = true;
+        dirty = true;
+        state.textContent = "The saved draft changed elsewhere. Copy your unsaved text before opening the saved draft.";
+        showErrors(result);
+      } else if (result.status === "authentication_required") {
+        blocked = true;
+        dirty = true;
+        state.textContent = "Your session expired. Copy your unsaved text before signing in again.";
+      } else {
+        dirty = true;
+        state.textContent = "Draft not saved. Keep your text, correct any errors, and retry.";
+        showErrors(result);
+        retry.hidden = false;
+        reschedule = submittedVersion !== editVersion;
+      }
+    } catch (error) {
+      dirty = true;
+      state.textContent = "Save status is uncertain. Keep a copy of your text and retry, or open the saved draft to check.";
+      retry.hidden = false;
+    } finally {
+      clearTimeout(timeout);
+      saving = false;
+      if (reschedule) schedule();
+    }
+  }
+
+  function changed() {
+    editVersion += 1;
+    dirty = true;
+    if (previousNotice) previousNotice.hidden = true;
+    if (!blocked) {
+      state.textContent = saving ? "Saving your draft..." : "Unsaved changes.";
+      retry.hidden = true;
+      schedule();
+    }
+  }
+
+  form.addEventListener("input", changed);
+  form.addEventListener("change", changed);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (blocked) return;
+    dirty = true;
+    clearTimeout(timer);
+    save();
+  });
+  retry.addEventListener("click", () => {
+    dirty = true;
+    save();
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (dirty || saving) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

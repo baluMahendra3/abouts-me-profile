@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block title %}Your account - abouts.me{% endblock %}
+{% block content %}
+<h1>Your account</h1>
+<p>You are signed in. The draft editor is for development testing only.</p>
+<p><a href="{% url 'draft-editor' %}">Open or start a draft</a></p>
+<p><a href="{% url 'contact-inbox' %}">Contact inbox</a></p>
+<p><a href="{% url 'support-ticket-list' %}">Support tickets</a></p>
+<form method="post" action="{% url 'sign-out' %}">
+  {% csrf_token %}
+  <button type="submit">Sign out</button>
+</form>
+{% endblock %}

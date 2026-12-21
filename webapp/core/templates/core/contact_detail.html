@@ -1,0 +1,36 @@
+{% extends "core/base.html" %}
+{% load tz %}
+{% block title %}Contact request - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Contact request</h1>
+<p><a href="{% url 'contact-inbox' %}">Back to contact inbox</a></p>
+{% if form.errors %}
+<div class="form-errors" role="alert">
+  <h2>Read state update needs attention</h2>
+  {{ form.non_field_errors }}
+  {% for field in form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
+</div>
+{% endif %}
+<dl>
+  <dt>From</dt><dd class="preview-text">{{ contact.visitor_name }}</dd>
+  <dt>Email</dt><dd class="preview-text">{{ contact.visitor_email }}</dd>
+  <dt>Received</dt><dd><time datetime="{{ contact.created_at|utc|date:'c' }}">{{ contact.created_at|utc|date:"j M Y, H:i" }} UTC</time></dd>
+  <dt>Profile reference</dt><dd class="preview-text">{{ contact.profile_id }}</dd>
+  <dt>Status</dt><dd>{% if contact.is_read %}Read{% else %}Unread{% endif %}</dd>
+</dl>
+<h2>Message</h2>
+<p class="preview-text">{{ contact.message|linebreaksbr }}</p>
+{% if not outcome_uncertain %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="revision" value="{{ contact.revision }}">
+  {% if contact.is_read %}
+  <button type="submit" name="state" value="unread">Mark unread</button>
+  {% else %}
+  <button type="submit" name="state" value="read">Mark read</button>
+  {% endif %}
+</form>
+{% endif %}
+<p>Replies and email delivery are not available yet.</p>
+{% endblock %}

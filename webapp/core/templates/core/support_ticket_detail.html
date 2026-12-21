@@ -1,0 +1,57 @@
+{% extends "core/base.html" %}
+{% load tz %}
+{% block title %}Support ticket - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Support ticket</h1>
+<p class="notice">Development testing only. This ticket is not sent to a support team and no email is delivered.</p>
+<p><a href="{% url 'support-ticket-list' %}">Back to support tickets</a></p>
+<dl>
+  <dt>Ticket reference</dt><dd class="preview-text">{{ ticket.pk }}</dd>
+  <dt>Category</dt><dd class="preview-text">{{ ticket.category }}</dd>
+  <dt>Status</dt><dd>{{ ticket.get_status_display }}</dd>
+  <dt>Priority</dt><dd>{{ ticket.get_priority_display }}</dd>
+  <dt>Contact email</dt><dd class="preview-text">{{ ticket.contact_email }}</dd>
+  {% if ticket.profile_id %}<dt>Profile reference</dt><dd class="preview-text">{{ ticket.profile_id }}</dd>{% endif %}
+  <dt>Created</dt><dd><time datetime="{{ ticket.created_at|utc|date:'c' }}">{{ ticket.created_at|utc|date:"j M Y, H:i" }} UTC</time></dd>
+</dl>
+<h2>Description</h2>
+<p class="preview-text">{{ ticket.description|linebreaksbr }}</p>
+{% if form.errors %}
+<div class="form-errors" role="alert">
+  <h2>Priority update needs attention</h2>
+  {{ form.non_field_errors }}
+  {% for field in form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
+</div>
+{% endif %}
+{% if not outcome_uncertain %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="revision" value="{{ ticket.revision }}">
+  <p>{{ form.priority.label_tag }} {{ form.priority }}</p>
+  <p>Priority choices are provisional. No notification is delivered.</p>
+  <button type="submit">Update priority</button>
+</form>
+{% endif %}
+{% if updates %}
+<section aria-labelledby="ticket-updates-title">
+  <h2 id="ticket-updates-title">Recorded updates</h2>
+  <p>These records do not prove any notification was delivered. Older tickets may have incomplete history.</p>
+  {% if update_rows %}
+  <ol>
+    {% for update in update_rows %}
+    <li>
+      <strong>{{ update.kind }}</strong>:
+      status {{ update.status }}, priority {{ update.priority }}.
+      <time datetime="{{ update.created_at|utc|date:'c' }}">{{ update.created_at|utc|date:"j M Y, H:i" }} UTC</time>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>No recorded updates are available on this page.</p>
+  {% endif %}
+  {% if updates_next_url %}<p><a href="{{ updates_next_url }}">More updates</a></p>{% endif %}
+  {% if updates_after >= 0 %}<p><a href="{% url 'support-ticket-detail' ticket.pk %}">First updates</a></p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

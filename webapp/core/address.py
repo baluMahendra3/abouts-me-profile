@@ -19,3 +19,12 @@ class ProfileAddressForm(forms.Form):
         if name in RESERVED_NAMES:
             raise ValidationError("This name is reserved for the platform.")
         return name
+
+
+def normalize_draft_address(name: str | None) -> str | None:
+    """Preserve incomplete draft input without treating it as an available address."""
+    if name is None or name == "":
+        return None
+    if not isinstance(name, str) or len(name) > 100:
+        raise ValidationError({"desired_address": "Enter no more than 100 characters."})
+    return name.lower() if name.isascii() else name

@@ -1,0 +1,44 @@
+{% extends "core/base.html" %}
+{% block title %}Private draft preview - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Private draft preview</h1>
+<p class="notice">Only your last saved draft is shown. This is not a published profile.</p>
+<p><a href="{% url 'draft-editor' %}">Back to your draft</a></p>
+{% if preview_error %}
+<p role="alert">This draft cannot be previewed because its saved content is invalid.</p>
+{% else %}
+{% if not profile_template %}<p>Choose a template in your draft to preview its appearance.</p>{% endif %}
+<article class="example {% if profile_template %}{{ profile_template.style }}{% endif %}" data-preset="{{ appearance_preset }}">
+  <header class="example-header">
+    {% if profile_template %}<p class="badge">{{ profile_template.name }}</p>{% endif %}
+    <h2 class="preview-text">{{ content.title|default:"Your title" }}</h2>
+    {% if content.role_or_category %}<p class="preview-text">{{ content.role_or_category }}</p>{% endif %}
+    <p class="preview-text">{{ content.description|linebreaksbr }}</p>
+  </header>
+  {% if sections %}
+  <nav aria-label="Draft section navigation">
+    <ul>{% for slug, title, text in sections %}<li><a href="#section-{{ slug }}">{{ title }}</a></li>{% endfor %}</ul>
+  </nav>
+  {% endif %}
+  {% for slug, title, text in sections %}
+  <section id="section-{{ slug }}">
+    <h3>{{ title }}</h3>
+    <p class="preview-text">{{ text|linebreaksbr }}</p>
+  </section>
+  {% endfor %}
+</article>
+<section class="search-example" aria-label="Private search preview">
+  <h2>Search result example</h2>
+  <p>This is an approximation. No request is sent to search engines.</p>
+  <strong class="preview-text">{{ search_preview.0 }}</strong>
+  <p class="preview-text">{{ search_preview.1 }}</p>
+</section>
+<section class="search-example" aria-label="Private social sharing preview">
+  <h2>Social sharing example</h2>
+  <p>No image is available in this preview.</p>
+  <strong class="preview-text">{{ content.title }}</strong>
+  <p class="preview-text">{{ content.description }}</p>
+</section>
+{% endif %}
+{% endblock %}

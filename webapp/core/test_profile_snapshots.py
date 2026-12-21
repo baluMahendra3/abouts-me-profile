@@ -18,10 +18,11 @@ from core.drafts import (
     save_draft,
     select_draft_sections,
     set_draft_appearance,
+    set_draft_desired_address,
     set_draft_section_text,
     set_draft_search_metadata,
 )
-from core.models import Account, Draft, Profile, ProfileSnapshot
+from core.models import Account, Draft, Profile, ProfileAddress, ProfileSnapshot
 from core.profile_snapshots import (
     ProfileSnapshotConflict,
     capture_profile_snapshot,
@@ -99,12 +100,13 @@ class ProfileSnapshotTests(TestCase):
         self.assertEqual(snapshot.profile_id, self.profile.pk)
         self.assertEqual(snapshot.source_draft_id, self.draft.pk)
         self.assertEqual(snapshot.source_revision, revision)
-        self.assertEqual(snapshot.data["schema_version"], 2)
+        self.assertEqual(snapshot.data["schema_version"], 3)
         self.assertEqual(snapshot.data["content"], self.content)
         self.assertEqual(snapshot.data["template_slug"], "general-simple")
         self.assertEqual(snapshot.data["section_order"], ["about", "custom"])
         self.assertEqual(snapshot.data["section_titles"], {"about": "Our story"})
         self.assertEqual(snapshot.data["section_texts"], {})
+        self.assertIsNone(snapshot.data["desired_address"])
         self.assertEqual(snapshot.data["appearance_preset"], "forest")
         self.assertEqual(snapshot.data["search_title"], "Search title")
         self.assertEqual(snapshot.data["search_description"], "Synthetic description")
@@ -243,7 +245,7 @@ class ProfileSnapshotTests(TestCase):
             preview_profile_snapshot(
                 owner=other, profile_id=self.profile.pk, snapshot_id=snapshot.pk
             )
-        snapshot.data["schema_version"] = 3
+        snapshot.data["schema_version"] = 99
         snapshot.save(update_fields=["data"])
         with self.assertRaises(ValidationError):
             preview_profile_snapshot(
@@ -370,6 +372,7 @@ class ProfileSnapshotTests(TestCase):
         self.assertEqual(draft.section_order, ["about", "custom"])
         self.assertEqual(draft.section_titles, {"about": "Our story"})
         self.assertEqual(draft.section_texts, {})
+        self.assertIsNone(draft.desired_address)
         self.assertEqual(draft.appearance_preset, "forest")
         self.assertIsNone(draft.search_title)
         self.assertEqual(draft.search_description, "Custom search description")
@@ -396,6 +399,47 @@ class ProfileSnapshotTests(TestCase):
         self.assertTrue(created)
         self.assertEqual(draft.section_texts, {"about": "About", "services": "Hidden services"})
         self.assertEqual(draft.section_order, ["about", "custom"])
+        self.assertIsNone(draft.desired_address)
+
+    def test_snapshot_retains_desired_address_without_exposing_or_reserving_it(self):
+        revision = set_draft_desired_address(
+            owner=self.owner, draft_id=self.draft.pk, expected_revision=0, name="MY-"
+        )
+        snapshot = capture_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, draft_id=self.draft.pk,
+            expected_revision=revision, operation_id=uuid4(),
+        )
+        self.assertEqual(snapshot.data["desired_address"], "my-")
+        preview = preview_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, snapshot_id=snapshot.pk
+        )
+        self.assertNotIn("desired_address", preview)
+        other_owner = Account.objects.create()
+        other_profile = create_profile(owner=other_owner)
+        copy = ProfileSnapshot.objects.create(
+            profile=other_profile, sequence=1, source_draft_id=uuid4(),
+            source_revision=revision, data=snapshot.data,
+        )
+        restored, created = open_draft_from_snapshot(
+            owner=other_owner, profile_id=other_profile.pk, snapshot_id=copy.pk
+        )
+        self.assertTrue(created)
+        self.assertEqual(restored.desired_address, "my-")
+        self.assertFalse(ProfileAddress.objects.exists())
+
+    def test_snapshot_rejects_invalid_desired_address_metadata(self):
+        snapshot = capture_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, draft_id=self.draft.pk,
+            expected_revision=0, operation_id=uuid4(),
+        )
+        for value in ("x" * 101, 42, "UPPERCASE"):
+            with self.subTest(value=value):
+                snapshot.data["desired_address"] = value
+                snapshot.save(update_fields=["data"])
+                with self.assertRaises(ValidationError):
+                    preview_profile_snapshot(
+                        owner=self.owner, profile_id=self.profile.pk, snapshot_id=snapshot.pk
+                    )
 
     def test_snapshot_restore_rejects_other_owner_and_malformed_data(self):
         owner = Account.objects.create()

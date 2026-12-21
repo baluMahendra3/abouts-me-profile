@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block title %}Sign in - abouts.me{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+<p>Use your verified email, password, and authenticator code.</p>
+<form method="post">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <div class="form-errors" role="alert">
+      <h2>Sign-in failed</h2>
+      {{ form.non_field_errors }}
+    </div>
+  {% endif %}
+  {% for field in form %}
+    <p>
+      {{ field.label_tag }}<br>
+      {{ field }}
+      {% if field.errors %}<span role="alert">{{ field.errors }}</span>{% endif %}
+    </p>
+  {% endfor %}
+  <button type="submit">Sign in</button>
+</form>
+{% endblock %}

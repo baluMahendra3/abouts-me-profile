@@ -1,12 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from threading import Barrier
+from threading import Barrier, Event
 from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, close_old_connections, connection, connections
+from django.db.models.query import QuerySet
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
@@ -143,6 +144,39 @@ class ContactRequestTests(TestCase):
         request.refresh_from_db()
         self.assertEqual((request.is_read, request.revision), (False, 0))
 
+    def test_no_op_read_state_still_detects_a_concurrent_change(self):
+        request, _ = self.create()
+        self.assertEqual(
+            set_contact_read_state(
+                owner=self.owner, request_id=request.pk, expected_revision=0, is_read=False
+            ),
+            0,
+        )
+        with patch.object(QuerySet, "update", return_value=0):
+            with self.assertRaises(ContactConflict):
+                set_contact_read_state(
+                    owner=self.owner, request_id=request.pk, expected_revision=0, is_read=False
+                )
+        request.refresh_from_db()
+        self.assertEqual((request.is_read, request.revision), (False, 0))
+
+    def test_no_op_contact_setting_still_detects_a_concurrent_change(self):
+        self.assertEqual(
+            set_contact_form_enabled(
+                owner=self.owner, profile_id=self.profile.pk, expected_revision=1, enabled=True
+            ),
+            1,
+        )
+        with patch.object(QuerySet, "update", return_value=0):
+            with self.assertRaises(ContactConflict):
+                set_contact_form_enabled(
+                    owner=self.owner, profile_id=self.profile.pk,
+                    expected_revision=1, enabled=True,
+                )
+        self.profile.refresh_from_db()
+        self.assertTrue(self.profile.contact_form_enabled)
+        self.assertEqual(self.profile.contact_form_revision, 1)
+
     def test_owner_inbox_pages_are_private_and_stable_with_equal_timestamps(self):
         requests = [
             ContactRequest(
@@ -244,6 +278,45 @@ class ContactRequestTests(TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class ContactRequestConcurrencyTests(TransactionTestCase):
+    def run_noop_race(self, model, field, value, no_op, change):
+        reached_update = Event()
+        release_update = Event()
+        original_update = QuerySet.update
+
+        def delayed_update(queryset, **changes):
+            if queryset.model is model and set(changes) == {field} and changes[field] is value:
+                reached_update.set()
+                if not release_update.wait(timeout=10):
+                    raise TimeoutError("Concurrent state update did not finish.")
+            return original_update(queryset, **changes)
+
+        def run_no_op():
+            close_old_connections()
+            try:
+                try:
+                    no_op()
+                    return "success"
+                except ContactConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        def run_change():
+            close_old_connections()
+            try:
+                if not reached_update.wait(timeout=10):
+                    raise TimeoutError("No-op update was not reached.")
+                return change()
+            finally:
+                release_update.set()
+                connections["default"].close()
+
+        with patch.object(QuerySet, "update", new=delayed_update):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(run_no_op)
+                second = pool.submit(run_change)
+                return first.result(timeout=30), second.result(timeout=30)
+
     def test_concurrent_retries_save_one_request_and_two_events(self):
         owner = Account.objects.create()
         profile = Profile.objects.create(owner=owner)
@@ -303,6 +376,45 @@ class ContactRequestConcurrencyTests(TransactionTestCase):
         self.assertCountEqual(outcomes, ["updated", "conflict"])
         request.refresh_from_db()
         self.assertEqual((request.is_read, request.revision), (True, 1))
+
+    def test_no_op_read_conflicts_after_a_competing_change(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        set_contact_form_enabled(owner=owner, profile_id=profile.pk, expected_revision=0, enabled=True)
+        request, _ = create_contact_request(
+            owner=owner, profile_id=profile.pk, operation_id=uuid4(),
+            visitor_name="Synthetic visitor", visitor_email="synthetic@example.com",
+            message="Synthetic contact request", disclosure_accepted=True,
+        )
+        no_op, changed = self.run_noop_race(
+            ContactRequest, "is_read", False,
+            lambda: set_contact_read_state(
+                owner=owner, request_id=request.pk, expected_revision=0, is_read=False
+            ),
+            lambda: set_contact_read_state(
+                owner=owner, request_id=request.pk, expected_revision=0, is_read=True
+            ),
+        )
+        self.assertEqual((no_op, changed), ("conflict", 1))
+        request.refresh_from_db()
+        self.assertEqual((request.is_read, request.revision), (True, 1))
+
+    def test_no_op_setting_conflicts_after_a_competing_change(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        set_contact_form_enabled(owner=owner, profile_id=profile.pk, expected_revision=0, enabled=True)
+        no_op, changed = self.run_noop_race(
+            Profile, "contact_form_enabled", True,
+            lambda: set_contact_form_enabled(
+                owner=owner, profile_id=profile.pk, expected_revision=1, enabled=True
+            ),
+            lambda: set_contact_form_enabled(
+                owner=owner, profile_id=profile.pk, expected_revision=1, enabled=False
+            ),
+        )
+        self.assertEqual((no_op, changed), ("conflict", 2))
+        profile.refresh_from_db()
+        self.assertEqual((profile.contact_form_enabled, profile.contact_form_revision), (False, 2))
 
     def test_disabling_and_submission_are_serialized(self):
         owner = Account.objects.create()

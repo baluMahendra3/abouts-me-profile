@@ -1,4 +1,4 @@
-from django.test import Client, SimpleTestCase
+from django.test import Client, SimpleTestCase, override_settings
 from django.urls import reverse
 
 from core.address import ProfileAddressForm
@@ -41,6 +41,7 @@ class ProfileAddressFormTests(SimpleTestCase):
                 self.assertIn("name", form.errors)
 
 
+@override_settings(ABOUTS_ADDRESS_AVAILABILITY_ENABLED=False)
 class ProfileAddressPageTests(SimpleTestCase):
     def test_format_check_is_public_and_does_not_claim_availability(self):
         url = reverse("address-format")

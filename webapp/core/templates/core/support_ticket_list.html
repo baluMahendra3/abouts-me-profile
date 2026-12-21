@@ -1,0 +1,24 @@
+{% extends "core/base.html" %}
+{% load tz %}
+{% block title %}Support tickets - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Support tickets</h1>
+<p class="notice">Development testing only. Tickets are not sent to a support team and no email is delivered.</p>
+<p><a href="{% url 'account' %}">Back to your account</a></p>
+<p><a href="{% url 'support-ticket-create' %}">Create a test ticket</a></p>
+{% if page.tickets %}
+<ul class="cards">
+  {% for item in page.tickets %}
+  <li class="card">
+    <h2 class="preview-text"><a href="{% url 'support-ticket-detail' item.ticket_id %}">{{ item.category }}</a></h2>
+    <p>Status: {{ item.status }}; priority: {{ item.priority }}</p>
+    <p>Created <time datetime="{{ item.created_at|utc|date:'c' }}">{{ item.created_at|utc|date:"j M Y, H:i" }} UTC</time></p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>No support tickets are available on this page.</p>
+{% endif %}
+{% if next_url %}<p><a href="{{ next_url }}">Older tickets</a></p>{% endif %}
+{% endblock %}

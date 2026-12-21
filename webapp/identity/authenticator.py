@@ -46,6 +46,21 @@ def _locked_account(account: Account) -> Account:
     return locked
 
 
+def _decrypt_secret(cipher: Fernet, device: AuthenticatorDevice) -> str:
+    try:
+        return cipher.decrypt(device.encrypted_secret.encode("ascii")).decode("ascii")
+    except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError):
+        raise ImproperlyConfigured(
+            "Authenticator secret cannot be decrypted; check the key and stored data."
+        ) from None
+
+
+def assert_authenticator_secret_readable(device: AuthenticatorDevice) -> None:
+    """Check storage only; callers must separately verify ownership and confirmation."""
+    cipher, _ = _encryption_material()
+    _decrypt_secret(cipher, device)
+
+
 def begin_authenticator_enrollment(*, account: Account) -> str:
     """Return a secret provisioning URI to a trusted caller; never log it."""
     cipher, _ = _encryption_material()
@@ -76,12 +91,7 @@ def _use_code(*, account: Account, code: str, confirming: bool) -> None:
             or (not confirming and device.confirmed_at is None)
         ):
             raise AuthenticatorError("Authenticator operation could not be completed.")
-        try:
-            secret = cipher.decrypt(device.encrypted_secret.encode("ascii")).decode("ascii")
-        except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError):
-            raise ImproperlyConfigured(
-                "Authenticator secret cannot be decrypted; check the key and stored data."
-            ) from None
+        secret = _decrypt_secret(cipher, device)
         now = timezone.now()
         if timezone.is_naive(now):
             raise ImproperlyConfigured("Authenticator verification requires timezone-aware time.")

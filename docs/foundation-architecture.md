@@ -1,5 +1,8 @@
 # Initial application foundation
 
+For an updated Release 1 system overview and implementation sequence, see the
+[Release 1 application architecture](release-1-architecture.md).
+
 ## Decision and scope
 
 On 18 December 2026 the project owner selected Django and PostgreSQL as the
@@ -28,7 +31,10 @@ microservices or speculative data models are introduced here.
 - The initial page explicitly states that profile creation is unavailable. It
   does not expose customer data, collect inputs, make payments or call providers.
 - The public address-format checker validates syntax and an initial reserved-name
-  list without storing or reserving names. It does not establish availability.
+  list without storing or reserving names. By default it does not establish
+  availability. A separate default-off development setting enables a
+  point-in-time database check with live and manual feedback; it is not a
+  reservation, complete route-policy check or production abuse control.
   Internal address storage can check point-in-time availability and reserve
   one normalized name per profile using database uniqueness constraints. Its
   reservation operation requires a caller-owned transaction and rechecks the
@@ -71,8 +77,9 @@ microservices or speculative data models are introduced here.
   The provisional section-name limit is 100 characters, counting spaces; confirm
   this rule before customer use. Existing drafts receive empty selections and
   custom names rather than inferred choices. The selection and public example
-  use the same section catalog and limit. Other per-section content, saved-profile UI
-  and publication rules remain open. Rolling back the section-order or
+  use the same section catalog and limit. A gated development editor now saves
+  these draft fields; other per-section content, full customer access and
+  publication rules remain open. Rolling back the section-order or
   section-title migrations would discard saved choices or names and requires
   a backup and appropriate approval. Rolling back the section-text migration
   would likewise discard saved text.
@@ -162,6 +169,12 @@ microservices or speculative data models are introduced here.
   to be running and does not provide an operator dashboard, automatic outage
   detection or an edge fallback. Planned maintenance still counts against
   the availability target.
+- Optional health endpoints are disabled by default. When explicitly enabled,
+  `/_health/live/` reports only process liveness, including during maintenance;
+  `/_health/database/` executes a simple database query and does not bypass
+  maintenance. They do not prove schema, customer journeys or providers are
+  ready. Network access restrictions, timeouts, scheduling and alert delivery
+  require deployment design and verification.
 - Internal support-ticket records support synthetic account or guest requests,
   account-owned profile links, and operation-ID retry detection. Trusted
   callers can read only an account's own tickets, close them and reopen
@@ -175,10 +188,13 @@ microservices or speculative data models are introduced here.
   delivery, authorization or retention. Guest profile links and
   guest access are not implemented. Priority choices and category and
   description limits of 100 and 10,000 characters are provisional.
-  This is not authentication, verified contact,
-  staff authorization, an OTP flow, notification delivery or a customer
-  interface. Staff priority changes, attachments, audit, delivery, retention and privacy controls
-  remain open; do not use real customer data. Rolling back its migration
+  A default-off development account UI can create and view owner-scoped test
+  tickets using an account-verified email, rechecked transactionally, and can
+  change their provisional priority and view bounded recorded updates. It does
+  not deliver tickets to support or send notifications. Production-ready
+  authentication, guest access, staff actions, attachments, audit, delivery,
+  retention and privacy controls remain open; do not use real customer data.
+  Rolling back its migration
   would discard ticket or notification data and requires a backup and appropriate approval.
 - Internal contact-request records support synthetic visitor name, email and
   message storage, operation-ID retries and revision-checked read/unread state.
@@ -187,10 +203,12 @@ microservices or speculative data models are introduced here.
   request atomically queues undelivered owner-notification and visitor-
   confirmation events. An owner-scoped revision-checked form setting defaults
   off, including for existing profiles; disabling it blocks new requests but
-  preserves already-saved requests and their idempotent retries. A caller-supplied
+  preserves already-saved requests and their idempotent retries. No-op setting
+  and read-state updates atomically recheck the expected revision. A caller-supplied
   disclosure acknowledgement is not proof that an approved privacy notice was
-  shown. There is no public submission, publication check, authenticated inbox, reply, delivery,
-  abuse protection or retention implementation. Profile ownership transfer
+  shown. A default-off development account UI now offers owner-scoped inbox
+  and setting pages, but there is no public submission, publication check,
+  reply, delivery, abuse protection or retention implementation. Profile ownership transfer
   remains prohibited pending a privacy design. Use synthetic data only; rolling
   back these migrations would discard messages, events or settings and requires
   a backup and appropriate approval.
@@ -206,10 +224,12 @@ microservices or speculative data models are introduced here.
   MFA, payment or subscription eligibility. Any future publication operation
   must independently enforce those gates and atomically recheck the draft
   revision so validation cannot be applied to stale content.
-  Cross-category switching is blocked until compatible field mapping is defined.
-  They have no public routes, login, published-profile
-  link or customer-data safeguards. Callers must derive the owner from a future
-  authenticated session, never a client-supplied account ID. Protect account
+  The gated development editor can switch the current common fields across
+  categories without deleting them; category-specific media and future-field
+  compatibility still require definition. Content-only validation itself does
+  not authenticate its caller. The development editor derives its owner from
+  the session; production customer-data safeguards and publication remain open.
+  Protect account
   deletion while a draft exists until retention rules are implemented.
 - Internal profile records support multiple profiles per account. A trusted
   caller can capture a revision-checked snapshot of validated draft content
@@ -219,7 +239,10 @@ microservices or speculative data models are introduced here.
   snapshot to a draft bound to its profile; an existing draft is returned
   unchanged. Automatic search values and explicit overrides remain distinct.
   The service validates snapshot structure and content before creating a draft;
-  schema versions 1 and 2 are supported; version 1 restores empty section text.
+  schema versions 1, 2 and 3 are supported. Version 1 restores empty section
+  text; versions 1 and 2 restore no desired address. Version 3 retains the
+  unreserved draft address choice, which may be incomplete and must be
+  independently validated before any future publication.
   Snapshot capture uses a caller-supplied
   operation UUID: retrying the same profile, draft and revision returns the
   original snapshot, while reuse for different inputs is rejected. Legacy
@@ -262,7 +285,9 @@ microservices or speculative data models are introduced here.
   accounts remain unlinked during migration; no identity is inferred from old
   data. This relationship alone is not verification or authorization.
 - Internal password provisioning creates an inactive Django user, hashes the
-  password and links it to an unlinked Account in one transaction. It applies
+  password and links it to an unlinked Account with an activation marker in
+  one transaction. Accounts with existing identity evidence are rejected;
+  verified identity linking requires a separate design. It applies
   Django's minimum-eight-character, common-password, numeric-only and available
   user-attribute similarity checks, with a 1,024-character maximum. Similarity
   to signup details cannot yet be assessed because those details are not
@@ -284,6 +309,18 @@ microservices or speculative data models are introduced here.
   can itself be inside a larger transaction, so future delivery must only occur
   after the outermost commit, with durable failure handling; this operation does
   not deliver email, activate an account or expose signup.
+- A trusted internal activation operation requires a marker bound to the same
+  account and user, a verified email, a confirmed authenticator whose secret
+  can be read with the configured key, a usable password and a non-staff user.
+  It activates the identity and completes the marker in one transaction.
+  Retrying a completed active identity is idempotent; a subsequently disabled
+  identity or an unmanaged legacy identity is not activated. Existing
+  identities are not backfilled and need separately reviewed reconciliation.
+  This does not verify mobile, collect signup data, send notices, issue a
+  session or authorize publication. The new marker migration requires an
+  upgrade review; rollback would discard activation history and requires a
+  backup and approval. A synthetic in-memory forward migration preserved
+  existing identity data; PostgreSQL and target environments remain unverified.
 - Internal authenticator enrollment stores a Fernet-encrypted TOTP secret using
   the separate environment-provided `ABOUTS_MFA_ENCRYPTION_KEY`. It uses
   six-digit, 30-second codes with a provisional one-step clock-drift window,
@@ -292,8 +329,9 @@ microservices or speculative data models are introduced here.
   logged. A missing, invalid or wrong key fails explicitly. Losing or changing
   the key makes stored secrets unreadable; key rotation and recovery are not
   implemented. An identical consecutive code can be rejected until it changes.
-  No public route, MFA-enforced sign-in, attempt throttling, lockout or
-  support-assisted reset exists. Do not use this foundation with real customer
+  No public enrollment route, production-ready sign-in, global throttling or
+  support-assisted reset exists. A default-off development sign-in combines
+  the password, authenticator and account lockout checks. Do not use this foundation with real customer
   data before those controls, secure key operations and independent security
   review. Rolling back its migration would discard enrolled authenticator
   records and requires a backup and appropriate approval.
@@ -320,10 +358,12 @@ microservices or speculative data models are introduced here.
   audit controls. Retention, privacy, notifications, integration and independent
   security review remain open; do not use real customer data. Rolling back the
   migration would discard records and requires backup and appropriate approval.
-- No login, signup, session or MFA flow is exposed. Before enabling customer
-  access, design and verify contact ownership, independent authenticator
-  challenges, recovery, lockout, and server-side binding to the linked account.
-  Do not expose default login or admin routes as a substitute for these gates.
+- A development sign-in/session and draft editor are disabled by default.
+  Signup, delivery and customer-ready account setup are not exposed. Before
+  enabling customer access, design and verify contact ownership, independent
+  authenticator challenges, recovery, lockout, and server-side binding to the
+  linked account. Do not expose default login or admin routes as a substitute
+  for these gates.
 - Authentication, customer-data safeguards, production settings, operational
   health checks, observability and deployment need further design and verification.
 
@@ -337,12 +377,14 @@ temporary preview and internal draft store use incomplete mode; this is not an
 authorization or publication gate:
 administrator-configurable categories, field rules, section limits, storage
 and revalidation at publication remain to be designed and implemented. The
-draft store currently supports the initial text fields, ordered section
-selection, section renaming, three section-text fields and same-category template selection; it rejects unknown
-fields rather than silently discarding them. Saves must include every supported
-field, even when empty, so a partial request cannot erase omitted content. Apart
-from the internal review-date helpers above, it does not yet support editing
-published profiles, retention decisions, reminder delivery, media, or a customer save interface.
+draft store supports the initial text fields, ordered section selection,
+section renaming and three section-text fields. A gated development editor
+also supports category/template changes while retaining these fields; it rejects
+unknown content fields rather than silently discarding them. Saves must include
+every supported content field, even when empty, so a partial request cannot
+erase omitted content. Apart from the internal review-date helpers above, it
+does not yet support publication of edits, retention decisions, reminder
+delivery, media, or production-ready customer access.
 Python character counts are used, including leading and trailing spaces; confirm
 user-facing Unicode counting semantics before defining a UI counter.
 

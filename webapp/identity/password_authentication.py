@@ -72,7 +72,9 @@ def check_password_and_authenticator(*, account: Account, password: str, code: s
     return _finish_password_check(result, password)
 
 
-def _evaluate_verified_email(*, key: str, password: str, code: str) -> _PasswordCheck:
+def _evaluate_verified_email(
+    *, key: str, password: str, code: str
+) -> tuple[_PasswordCheck, User | None]:
     with transaction.atomic():
         account_id = (
             VerifiedEmail.objects.filter(address_key=key)
@@ -80,14 +82,14 @@ def _evaluate_verified_email(*, key: str, password: str, code: str) -> _Password
             .first()
         )
         if account_id is None:
-            return _PasswordCheck.DUMMY_REQUIRED
+            return _PasswordCheck.DUMMY_REQUIRED, None
         account = (
             Account.objects.select_for_update()
             .filter(pk=account_id, user__isnull=False)
             .first()
         )
         if account is None:
-            return _PasswordCheck.DUMMY_REQUIRED
+            return _PasswordCheck.DUMMY_REQUIRED, None
         verified = (
             VerifiedEmail.objects.select_for_update()
             .filter(account=account, address_key=key)
@@ -95,8 +97,12 @@ def _evaluate_verified_email(*, key: str, password: str, code: str) -> _Password
             .first()
         )
         if verified is None:
-            return _PasswordCheck.DUMMY_REQUIRED
-        return _evaluate_password_and_authenticator(account=account, password=password, code=code)
+            return _PasswordCheck.DUMMY_REQUIRED, None
+        result = _evaluate_password_and_authenticator(
+            account=account, password=password, code=code
+        )
+        user = User.objects.get(pk=account.user_id) if result is _PasswordCheck.ACCEPTED else None
+        return result, user
 
 
 def check_verified_email_password_and_authenticator(
@@ -107,5 +113,19 @@ def check_verified_email_password_and_authenticator(
         _, key = normalize_email(address)
     except ValidationError:
         return _finish_password_check(_PasswordCheck.DUMMY_REQUIRED, password)
-    result = _evaluate_verified_email(key=key, password=password, code=code)
+    result, _ = _evaluate_verified_email(key=key, password=password, code=code)
     return _finish_password_check(result, password)
+
+
+def authenticate_verified_email_password_and_authenticator(
+    *, address: str, password: str, code: str
+) -> User | None:
+    """Return an active user only after verified email, password, and authenticator checks."""
+    try:
+        _, key = normalize_email(address)
+    except ValidationError:
+        _finish_password_check(_PasswordCheck.DUMMY_REQUIRED, password)
+        return None
+    result, user = _evaluate_verified_email(key=key, password=password, code=code)
+    _finish_password_check(result, password)
+    return user if result is _PasswordCheck.ACCEPTED else None

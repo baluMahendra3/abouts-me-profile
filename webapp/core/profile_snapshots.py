@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 
 from core.drafts import (
+    draft_desired_address,
     draft_search_metadata,
     draft_section_texts,
     draft_sections,
@@ -24,6 +25,7 @@ SNAPSHOT_FIELDS = frozenset(
     }
 )
 SNAPSHOT_V2_FIELDS = SNAPSHOT_FIELDS | {"section_texts"}
+SNAPSHOT_V3_FIELDS = SNAPSHOT_V2_FIELDS | {"desired_address"}
 
 
 class SnapshotSectionPreview(TypedDict):
@@ -109,12 +111,13 @@ def capture_profile_snapshot(
         sequence = 1 if latest is None else latest + 1
         data = deepcopy(
             {
-                "schema_version": 2,
+                "schema_version": 3,
                 "content": draft.content,
                 "template_slug": draft.template_slug,
                 "section_order": draft.section_order,
                 "section_titles": draft.section_titles,
                 "section_texts": draft.section_texts,
+                "desired_address": draft_desired_address(draft),
                 "appearance_preset": draft.appearance_preset,
                 "search_title": search_title,
                 "search_description": search_description,
@@ -177,6 +180,7 @@ def open_draft_from_snapshot(
                 "section_order": candidate.section_order,
                 "section_titles": candidate.section_titles,
                 "section_texts": candidate.section_texts,
+                "desired_address": candidate.desired_address,
                 "appearance_preset": candidate.appearance_preset,
                 "search_title": candidate.search_title,
                 "search_description": candidate.search_description,
@@ -193,7 +197,8 @@ def _snapshot_candidate(
     if (
         (version == 1 and set(data) != SNAPSHOT_FIELDS)
         or (version == 2 and set(data) != SNAPSHOT_V2_FIELDS)
-        or version not in (1, 2)
+        or (version == 3 and set(data) != SNAPSHOT_V3_FIELDS)
+        or version not in (1, 2, 3)
     ):
         raise ValidationError("Snapshot data is invalid.")
     candidate = Draft(
@@ -203,12 +208,14 @@ def _snapshot_candidate(
         template_slug=data["template_slug"],
         section_order=deepcopy(data["section_order"]),
         section_titles=deepcopy(data["section_titles"]),
-        section_texts=deepcopy(data["section_texts"]) if version == 2 else {},
+        section_texts=deepcopy(data["section_texts"]) if version >= 2 else {},
+        desired_address=data["desired_address"] if version == 3 else None,
         appearance_preset=data["appearance_preset"],
         search_title=data["search_title_override"],
         search_description=data["search_description_override"],
     )
     content = validate_draft_content(candidate)
+    draft_desired_address(candidate)
     if draft_search_metadata(candidate) != (data["search_title"], data["search_description"]):
         raise ValidationError("Snapshot data is invalid.")
     return candidate, content

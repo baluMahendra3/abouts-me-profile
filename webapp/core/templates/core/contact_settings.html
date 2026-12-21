@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+{% block title %}Contact form settings - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Contact form settings</h1>
+<p class="notice">Public contact forms are not available yet. These settings are for development testing only.</p>
+<p><a href="{% url 'contact-inbox' %}">Back to contact inbox</a></p>
+{% if profiles %}
+<ul class="cards">
+  {% for profile in profiles %}
+  <li class="card">
+    <h2 class="preview-text"><a href="{% url 'contact-profile-settings' profile.pk %}">Profile {{ profile.pk }}</a></h2>
+    <p>{% if profile.contact_form_enabled %}Enabled{% else %}Disabled{% endif %}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>No profiles are available on this page.</p>
+{% endif %}
+{% if next_url %}<p><a href="{{ next_url }}">Older profiles</a></p>{% endif %}
+{% endblock %}

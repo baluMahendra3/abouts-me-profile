@@ -2,8 +2,12 @@
 {% block title %}Profile address format - abouts.me{% endblock %}
 {% block content %}
 <h1>Check a profile address format</h1>
+{% if availability_enabled %}
+<p class="notice">Development testing only. Results reflect this database at one moment, are not a reservation or guarantee, and do not cover every platform route.</p>
+{% else %}
 <p class="notice">This checks format and some reserved names only. It does not check availability or reserve an address.</p>
-<form method="post">
+{% endif %}
+<form id="address-form" method="post">
   {% csrf_token %}
   <p><label for="id_name">Profile address name</label></p>
   <p id="address-hint">Use 5 to 100 letters, numbers or hyphens. Do not start or end with a hyphen. Uppercase letters become lowercase.</p>
@@ -13,11 +17,23 @@
   </div>
   {% endif %}
   <input id="id_name" name="name" type="text" value="{{ form.name.value|default_if_none:'' }}"
-         aria-describedby="address-hint{% if form.name.errors %} address-error{% endif %}"
+         aria-describedby="address-hint{% if form.name.errors %} address-error{% endif %}{% if availability_enabled %} address-live-status{% endif %}"
          {% if form.name.errors %}aria-invalid="true"{% endif %} required>
-  <p><button type="submit">Check format</button></p>
+  {% if availability_enabled %}<p id="address-live-status" role="status" aria-live="polite"></p>{% endif %}
+  <p><button type="submit">{% if availability_enabled %}Check availability{% else %}Check format{% endif %}</button></p>
 </form>
-{% if checked_name %}
+{% if availability_error %}
+<p id="address-manual-result" role="alert">Availability could not be checked. Try again.</p>
+{% elif checked_name and availability_enabled %}
+  {% if available %}
+  <p id="address-manual-result" role="status"><strong>{{ checked_name }}</strong> is not currently reserved in this development database. This is not a reservation or guarantee.</p>
+  {% else %}
+  <p id="address-manual-result" role="status"><strong>{{ checked_name }}</strong> is currently reserved in this development database.</p>
+  {% endif %}
+{% elif checked_name %}
 <p role="status">The format of <strong>{{ checked_name }}</strong> is valid. Availability has not been checked.</p>
+{% endif %}
+{% if availability_enabled %}
+{% include "core/address_live_script.html" with form_id="address-form" input_id="id_name" status_id="address-live-status" hint_id="address-hint" manual_result_id="address-manual-result" error_id="address-error" cancel_on_submit=True %}
 {% endif %}
 {% endblock %}

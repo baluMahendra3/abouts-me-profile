@@ -1,0 +1,77 @@
+<script>
+(() => {
+  const form = document.getElementById("{{ form_id|escapejs }}");
+  const input = document.getElementById("{{ input_id|escapejs }}");
+  const status = document.getElementById("{{ status_id|escapejs }}");
+  const manualResult = document.getElementById("{{ manual_result_id|default:''|escapejs }}");
+  const serverError = document.getElementById("{{ error_id|default:''|escapejs }}");
+  const csrf = form.querySelector('input[name="csrfmiddlewaretoken"]');
+  let sequence = 0;
+  let timer;
+  let controller;
+
+  function changed() {
+    if (manualResult) manualResult.hidden = true;
+    if (serverError) serverError.hidden = true;
+    input.removeAttribute("aria-invalid");
+    input.setAttribute("aria-describedby", "{{ hint_id|escapejs }} {{ status_id|escapejs }}");
+    sequence += 1;
+    const current = sequence;
+    clearTimeout(timer);
+    if (controller) controller.abort();
+    const name = input.value;
+    if (!name) {
+      status.textContent = "";
+      return;
+    }
+    status.textContent = "Waiting to check availability...";
+    timer = setTimeout(async () => {
+      const active = new AbortController();
+      controller = active;
+      const timeout = setTimeout(() => active.abort(), 10000);
+      status.textContent = "Checking availability...";
+      const data = new FormData();
+      data.set("name", name);
+      data.set("csrfmiddlewaretoken", csrf.value);
+      try {
+        const response = await fetch("{% url 'address-availability' %}", {
+          method: "POST",
+          body: data,
+          credentials: "same-origin",
+          headers: {"Accept": "application/json"},
+          signal: active.signal,
+        });
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) throw new Error("Unexpected check response");
+        const result = await response.json();
+        if (current !== sequence) return;
+        if (response.ok && result.status === "not_reserved" && result.name === name.toLowerCase()) {
+          status.textContent = `${result.name} is not currently reserved. This is not a reservation or guarantee.`;
+        } else if (response.ok && result.status === "reserved" && result.name === name.toLowerCase()) {
+          status.textContent = `${result.name} is currently reserved.`;
+        } else if (response.status === 400 && result.status === "invalid" && Array.isArray(result.errors)) {
+          input.setAttribute("aria-invalid", "true");
+          status.textContent = result.errors.join(" ");
+        } else {
+          status.textContent = "Availability could not be checked. Try again.";
+        }
+      } catch (error) {
+        if (current === sequence) status.textContent = "Availability could not be checked. Try again.";
+      } finally {
+        clearTimeout(timeout);
+        if (controller === active) controller = null;
+      }
+    }, 500);
+  }
+
+  input.addEventListener("input", changed);
+  {% if cancel_on_submit %}
+  form.addEventListener("submit", () => {
+    sequence += 1;
+    clearTimeout(timer);
+    if (controller) controller.abort();
+  });
+  {% endif %}
+  {% if check_initial %}if (input.value) changed();{% endif %}
+})();
+</script>

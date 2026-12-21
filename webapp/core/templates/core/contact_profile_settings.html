@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}
+{% block title %}Profile contact setting - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Profile contact setting</h1>
+<p class="notice">Public contact forms are not available yet. Changing this setting does not publish a form.</p>
+<p><a href="{% url 'contact-settings' %}">Back to contact form settings</a></p>
+{% if form.errors %}
+<div class="form-errors" role="alert">
+  <h2>Contact setting update needs attention</h2>
+  {{ form.non_field_errors }}
+  {% for field in form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
+</div>
+{% endif %}
+<p class="preview-text">Profile reference: {{ profile.pk }}</p>
+<p>Contact form setting: {% if profile.contact_form_enabled %}Enabled{% else %}Disabled{% endif %}</p>
+{% if not outcome_uncertain %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="revision" value="{{ profile.contact_form_revision }}">
+  {% if profile.contact_form_enabled %}
+  <button type="submit" name="state" value="disabled">Disable contact form</button>
+  {% else %}
+  <button type="submit" name="state" value="enabled">Enable contact form</button>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}

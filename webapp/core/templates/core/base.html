@@ -40,7 +40,7 @@
     .example nav ul { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; padding: 0; list-style: none; }
     .example section { border-top: 1px solid #d5dce9; padding: .5rem 0; }
     .section-choices { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
-    #preview-workspace [hidden] { display: none !important; }
+    #preview-workspace [hidden], #draft-preview-workspace [hidden] { display: none !important; }
     .preview-controls { display: flex; gap: .5rem; margin: 1rem 0; }
     .preview-controls button { padding: .6rem 1rem; border: 1px solid #174eae; background: white; color: #174eae; cursor: pointer; }
     .preview-controls button[aria-pressed="true"] { background: #174eae; color: white; }
@@ -54,9 +54,12 @@
     .editor-section-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .4rem 0; }
     .search-example { margin-top: 1.5rem; padding: 1rem; background: white; border: 1px solid #cbd4e4; }
     .search-example h2 { font-size: 1.1rem; margin-top: 0; }
+    #draft-form input, #draft-form select, #draft-form textarea,
+    #support-ticket-form input, #support-ticket-form select, #support-ticket-form textarea { max-width: 100%; }
     @media (min-width: 701px) {
       .preview-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
       .preview-layout .example { margin-top: 0; }
+      #draft-preview-workspace:not([data-live-ready="true"]) .preview-layout { display: block; }
     }
   </style>
 </head>
@@ -68,6 +71,13 @@
       <ul class="site-nav">
         <li><a href="{% url 'template-catalog' %}">Example templates</a></li>
         <li><a href="{% url 'address-format' %}">Address format</a></li>
+        {% if customer_sign_in_enabled %}
+          {% if user.is_authenticated %}
+            <li><a href="{% url 'account' %}">Your account</a></li>
+          {% else %}
+            <li><a href="{% url 'sign-in' %}">Sign in</a></li>
+          {% endif %}
+        {% endif %}
       </ul>
     </nav>
   </header>

@@ -1,4 +1,5 @@
 import logging
+from uuid import uuid4
 
 from django import forms
 from django.conf import settings
@@ -98,7 +99,11 @@ class DraftContentForm(EconomyProfileContentForm):
         required=False,
         help_text="Choose a template in the selected category, or choose one later.",
     )
-    revision = forms.IntegerField(min_value=0, required=False, widget=forms.HiddenInput)
+    revision = forms.IntegerField(
+        min_value=0, max_value=(1 << 63) - 1, required=False, widget=forms.HiddenInput
+    )
+    draft_reference = forms.UUIDField(required=False, widget=forms.HiddenInput)
+    save_operation_id = forms.UUIDField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, draft=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -194,6 +199,12 @@ class DraftContentForm(EconomyProfileContentForm):
 
     def clean(self):
         cleaned = super().clean()
+        if (
+            cleaned.get("save_operation_id") is not None
+            and cleaned.get("draft_reference") is None
+            and "draft_reference" not in self.errors
+        ):
+            self.add_error("draft_reference", "A draft reference is required for retry-safe saves.")
         slug = cleaned.get("template_slug") or (
             self.draft.template_slug if self.draft is not None else None
         )
@@ -331,7 +342,8 @@ def draft_editor(request):
     initial = (
         {
             **draft.content, "revision": draft.revision, "template_slug": draft.template_slug,
-            "sections": draft.section_order,
+            "sections": draft.section_order, "draft_reference": draft.pk,
+            "save_operation_id": uuid4(),
         }
         if editing else None
     )
@@ -363,6 +375,7 @@ def draft_editor(request):
         )
     saved = False
     status = 200
+    save_outcome_uncertain = False
     if request.method == "GET":
         saved = draft is not None and request.session.pop("saved_draft_id", None) == str(draft.pk)
     elif form.is_valid():
@@ -400,18 +413,22 @@ def draft_editor(request):
                 status = 409
             else:
                 revision = save_edited_draft(
-                    owner=owner, draft_id=draft.pk,
+                    owner=owner, draft_id=form.cleaned_data["draft_reference"] or draft.pk,
                     expected_revision=form.cleaned_data["revision"], edits=edits,
+                    operation_id=form.cleaned_data["save_operation_id"],
                 )
                 if autosave:
-                    return JsonResponse({"status": "saved", "revision": str(revision)})
+                    return JsonResponse({
+                        "status": "saved", "revision": str(revision),
+                        "next_save_operation_id": str(uuid4()),
+                    })
                 request.session["saved_draft_id"] = str(draft.pk)
                 return redirect("draft-editor")
         except DraftWriteConflict:
             form.add_error(
                 None,
-                "This draft changed since you opened it. Your changes below were not saved; "
-                "copy them before opening the current draft.",
+                "This draft changed since you opened it. This save was not applied; "
+                "copy your edits before checking the saved draft.",
             )
             status = 409
         except ValidationError:
@@ -419,8 +436,13 @@ def draft_editor(request):
             status = 400
         except DatabaseError:
             logger.error("Draft write failed due to a database error.")
-            form.add_error(None, "Your draft could not be saved. Keep your text and try again.")
+            form.add_error(
+                None,
+                "The save could not be confirmed. Keep a copy of your edits and check "
+                "the saved draft before retrying.",
+            )
             status = 503
+            save_outcome_uncertain = True
 
     if autosave:
         if status == 409:
@@ -442,6 +464,7 @@ def draft_editor(request):
             "editing": editing,
             "draft_exists": draft_exists,
             "saved": saved,
+            "save_outcome_uncertain": save_outcome_uncertain,
             "address_availability_enabled": settings.ABOUTS_ADDRESS_AVAILABILITY_ENABLED,
             "live_preview_sections": ECONOMY_SECTIONS,
             "live_preview_templates": tuple(

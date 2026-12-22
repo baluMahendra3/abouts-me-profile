@@ -1,15 +1,76 @@
+import shutil
+import subprocess
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
+from core.draft_editing import open_or_create_edited_draft, save_edited_draft
 from core.drafts import create_draft, save_draft
 from core.models import Account, Draft, Profile, ProfileAddress
 from core.profile_snapshots import capture_profile_snapshot
+
+
+class DraftChangeTrackingTests(SimpleTestCase):
+    def test_change_events_do_not_repeat_an_already_observed_edit(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("requires Node.js for draft change tracking")
+        template = Path(__file__).parent / "templates" / "core" / "draft_editor.html"
+        source = template.read_text(encoding="utf-8")
+        start = source.index("  function registerDraftChangeHandlers(form, onChange) {")
+        end = source.index("\n  registerDraftChangeHandlers(form, changed);", start)
+        script = """
+const assert = require("node:assert/strict");
+class HTMLInputElement {
+  constructor(type, value = "", checked = false) {
+    this.type = type; this.value = value; this.checked = checked;
+  }
+}
+class HTMLSelectElement {
+  constructor(value = "", multiple = false, selectedOptions = []) {
+    this.value = value; this.multiple = multiple; this.selectedOptions = selectedOptions;
+  }
+}
+class HTMLTextAreaElement {
+  constructor(value = "") { this.value = value; }
+}
+""" + source[start:end] + """
+const handlers = {};
+const form = {addEventListener: (name, handler) => { handlers[name] = handler; }};
+let count = 0;
+registerDraftChangeHandlers(form, () => { count += 1; });
+const emit = (name, target) => handlers[name]({target});
+const text = new HTMLInputElement("text", "Synthetic");
+emit("input", text); emit("change", text);
+assert.equal(count, 1);
+text.value = "Changed"; emit("change", text);
+assert.equal(count, 2);
+text.value = "First"; emit("input", text);
+text.value = "Second"; emit("change", text);
+assert.equal(count, 4);
+const checkbox = new HTMLInputElement("checkbox", "on", true);
+emit("input", checkbox); emit("change", checkbox);
+assert.equal(count, 5);
+checkbox.checked = false; emit("input", checkbox); emit("change", checkbox);
+assert.equal(count, 6);
+const select = new HTMLSelectElement("forest");
+emit("change", select);
+assert.equal(count, 7);
+const multiple = new HTMLSelectElement("", true, [{value: "a"}]);
+emit("input", multiple);
+multiple.selectedOptions.push({value: "b"}); emit("change", multiple);
+assert.equal(count, 9);
+"""
+        result = subprocess.run(
+            [node, "-"], input=script, text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 @override_settings(ABOUTS_CUSTOMER_SIGN_IN_ENABLED=True)
@@ -1066,6 +1127,284 @@ class DraftEditorTests(TestCase):
         self.assertEqual(expired.status_code, 401)
         self.assertEqual(expired.json()["status"], "authentication_required")
 
+    def test_autosave_reports_a_committed_but_unconfirmed_save(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        data = {
+            "action": "save", "autosave": "1", "revision": 0,
+            **{**self.content, "title": "Synthetic committed title"},
+        }
+
+        def save_then_fail(**kwargs):
+            save_edited_draft(**kwargs)
+            raise DatabaseError("synthetic private database detail")
+
+        with self.assertLogs("core.draft_views", level="ERROR") as logs:
+            with patch("core.draft_views.save_edited_draft", side_effect=save_then_fail):
+                response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["status"], "error")
+        self.assertIn("could not be confirmed", response.json()["errors"]["__all__"][0]["message"])
+        self.assertNotIn("synthetic private database detail", " ".join(logs.output))
+        draft.refresh_from_db()
+        self.assertEqual((draft.content["title"], draft.revision), ("Synthetic committed title", 1))
+        retry = self.client.post(self.url, data)
+        self.assertEqual(retry.status_code, 409)
+        self.assertIn("This save was not applied", retry.json()["errors"]["__all__"][0]["message"])
+
+    def test_autosave_retries_a_committed_save_using_the_same_operation(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        data = {
+            "action": "save", "autosave": "1", "revision": 0,
+            "save_operation_id": str(operation_id), "draft_reference": str(draft.pk),
+            **{**self.content, "title": "Synthetic committed title"},
+        }
+
+        def save_then_fail(**kwargs):
+            save_edited_draft(**kwargs)
+            raise DatabaseError("synthetic private database detail")
+
+        with self.assertLogs("core.draft_views", level="ERROR"):
+            with patch("core.draft_views.save_edited_draft", side_effect=save_then_fail):
+                for _ in range(2):
+                    response = self.client.post(self.url, data)
+                    self.assertEqual(response.status_code, 503)
+        retry = self.client.post(self.url, data)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json()["status"], "saved")
+        self.assertEqual(retry.json()["revision"], "1")
+        self.assertNotEqual(UUID(retry.json()["next_save_operation_id"]), operation_id)
+        draft.refresh_from_db()
+        self.assertEqual((draft.content["title"], draft.revision), ("Synthetic committed title", 1))
+
+    def test_autosave_retries_all_editor_fields_without_reapplying_changes(self):
+        draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        data = {
+            "action": "save", "autosave": "1", "revision": 0,
+            "save_operation_id": str(uuid4()), "draft_reference": str(draft.pk),
+            "profile_type": "business", "title": "Synthetic business",
+            "role_or_category": "Synthetic service", "description": "Synthetic description",
+            "custom_text": "Synthetic custom text", "template_slug": "business-classic",
+            "sections_present": "1", "sections": ["about", "contact"],
+            "section_order_present": "1", "section_position_1": "contact",
+            "section_position_2": "about", "section_details_present": "1",
+            "section_title_about": "Introduction", "section_title_services": "Services",
+            "section_title_achievements": "Achievements", "section_title_gallery": "Gallery",
+            "section_title_contact": "Contact", "section_title_custom": "Custom text",
+            "section_text_about": "Synthetic about", "section_text_services": "",
+            "section_text_achievements": "", "section_text_contact": "Synthetic contact",
+            "presentation_present": "1", "appearance_preset": "forest",
+            "use_custom_search_title": "on", "search_title": "Synthetic title",
+            "address_present": "1", "desired_address": "SYNTHETIC-NAME",
+            "contact_actions_present": "1", "contact_action_phone": "",
+            "contact_action_email": "visitor@example.com",
+            "contact_action_website": "example.com", "contact_action_social": "",
+        }
+        first = self.client.post(self.url, data)
+        self.assertEqual(first.status_code, 200)
+        retry = self.client.post(self.url, data)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json()["revision"], first.json()["revision"])
+        draft.refresh_from_db()
+        self.assertEqual(str(draft.revision), first.json()["revision"])
+        self.assertEqual(draft.template_slug, "business-classic")
+        self.assertEqual(draft.section_order, ["contact", "about"])
+        self.assertEqual(draft.section_texts["contact"], "Synthetic contact")
+        self.assertEqual(draft.desired_address, "synthetic-name")
+        self.assertEqual(draft.contact_actions["website"], "https://example.com")
+
+    def test_existing_draft_forms_have_distinct_save_operation_ids(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        first = self.client.get(self.url)
+        second = self.client.get(self.url)
+        first_id = UUID(str(first.context["form"].initial["save_operation_id"]))
+        second_id = UUID(str(second.context["form"].initial["save_operation_id"]))
+        self.assertNotEqual(first_id, second_id)
+        self.assertContains(first, 'name="save_operation_id"')
+        self.assertEqual(first.context["form"].initial["draft_reference"], draft.pk)
+        self.assertContains(first, 'name="draft_reference"')
+
+    def test_retry_enabled_save_rejects_a_replaced_draft_reference(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "autosave": "1", "revision": 0,
+                "save_operation_id": str(uuid4()), "draft_reference": str(uuid4()),
+                **{**self.content, "title": "Synthetic stale draft edit"},
+            },
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["status"], "conflict")
+        draft.refresh_from_db()
+        self.assertEqual((draft.content, draft.revision), (self.content, 0))
+
+    def test_retry_enabled_save_requires_a_draft_reference(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "autosave": "1", "revision": 0,
+                "save_operation_id": str(uuid4()),
+                **{**self.content, "title": "Synthetic missing reference"},
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("draft_reference", response.json()["errors"])
+        draft.refresh_from_db()
+        self.assertEqual((draft.content, draft.revision), (self.content, 0))
+
+    def test_retry_enabled_save_cannot_target_another_owners_draft(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        other = Account.objects.create()
+        other_draft = create_draft(owner=other, content=self.content)
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "autosave": "1", "revision": 0,
+                "save_operation_id": str(uuid4()), "draft_reference": str(other_draft.pk),
+                **{**self.content, "title": "Synthetic cross-owner edit"},
+            },
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["status"], "conflict")
+        draft.refresh_from_db()
+        other_draft.refresh_from_db()
+        self.assertEqual((draft.content, draft.revision), (self.content, 0))
+        self.assertEqual((other_draft.content, other_draft.revision), (self.content, 0))
+
+    def test_manual_save_keeps_input_when_draft_reference_is_stale(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        stale_id = uuid4()
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "revision": 0,
+                "save_operation_id": str(uuid4()), "draft_reference": str(stale_id),
+                **{**self.content, "title": "Synthetic retained edit"},
+            },
+        )
+        self.assertContains(response, "Synthetic retained edit", status_code=409)
+        self.assertContains(response, str(stale_id), status_code=409)
+        self.assertContains(response, "This save was not applied", status_code=409)
+        draft.refresh_from_db()
+        self.assertEqual((draft.content, draft.revision), (self.content, 0))
+
+    def test_manual_retry_after_an_unconfirmed_commit_does_not_save_twice(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        data = {
+            "action": "save", "revision": 0, "save_operation_id": str(operation_id),
+            "draft_reference": str(draft.pk),
+            **{**self.content, "title": "Synthetic manual retry"},
+        }
+
+        def save_then_fail(**kwargs):
+            save_edited_draft(**kwargs)
+            raise DatabaseError("synthetic private database detail")
+
+        with self.assertLogs("core.draft_views", level="ERROR"):
+            with patch("core.draft_views.save_edited_draft", side_effect=save_then_fail):
+                response = self.client.post(self.url, data)
+        self.assertContains(response, "Draft save could not be confirmed", status_code=503)
+        self.assertContains(response, str(operation_id), status_code=503)
+        self.assertContains(
+            response, f'name="draft_reference" value="{draft.pk}"', status_code=503
+        )
+        retry = self.client.post(self.url, data)
+        self.assertRedirects(retry, self.url, fetch_redirect_response=False)
+        draft.refresh_from_db()
+        self.assertEqual((draft.content["title"], draft.revision), ("Synthetic manual retry", 1))
+
+    def test_manual_retry_with_changed_input_reports_conflict(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        data = {
+            "action": "save", "revision": 0, "save_operation_id": str(operation_id),
+            "draft_reference": str(draft.pk),
+            **{**self.content, "title": "Synthetic first save"},
+        }
+        self.assertRedirects(self.client.post(self.url, data), self.url, fetch_redirect_response=False)
+        retry = self.client.post(self.url, {**data, "title": "Synthetic changed retry"})
+        self.assertContains(retry, "Synthetic changed retry", status_code=409)
+        self.assertContains(retry, "This save was not applied", status_code=409)
+        draft.refresh_from_db()
+        self.assertEqual((draft.content["title"], draft.revision), ("Synthetic first save", 1))
+
+    def test_invalid_save_operation_id_does_not_write(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "autosave": "1", "revision": 0,
+                "save_operation_id": "not-a-uuid", "draft_reference": str(draft.pk),
+                **{**self.content, "title": "Synthetic invalid reference"},
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("save_operation_id", response.json()["errors"])
+        draft.refresh_from_db()
+        self.assertEqual((draft.content, draft.revision), (self.content, 0))
+
+    def test_out_of_range_autosave_revision_is_rejected(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "autosave": "1", "revision": str(1 << 63),
+                "save_operation_id": str(uuid4()), "draft_reference": str(draft.pk),
+                **{**self.content, "title": "Synthetic invalid revision"},
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("revision", response.json()["errors"])
+        draft.refresh_from_db()
+        self.assertEqual((draft.content, draft.revision), (self.content, 0))
+
+    def test_manual_save_reports_an_unconfirmed_commit_without_losing_input(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        data = {
+            "action": "save", "revision": 0,
+            **{**self.content, "title": "Synthetic committed title"},
+        }
+
+        def save_then_fail(**kwargs):
+            save_edited_draft(**kwargs)
+            raise DatabaseError("synthetic private database detail")
+
+        with self.assertLogs("core.draft_views", level="ERROR") as logs:
+            with patch("core.draft_views.save_edited_draft", side_effect=save_then_fail):
+                response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(response.context.get("save_outcome_uncertain"))
+        self.assertTrue(b"Draft save could not be confirmed" in response.content)
+        self.assertContains(response, 'data-save-uncertain="true"', status_code=503)
+        self.assertContains(
+            response,
+            '<p id="draft-save-state" role="status" aria-live="polite">'
+            'Save status is uncertain. Keep a copy of your text and check the saved draft before retrying.'
+            '</p>',
+            html=True, status_code=503,
+        )
+        self.assertContains(response, "Synthetic committed title", status_code=503)
+        self.assertNotContains(response, "synthetic private database detail", status_code=503)
+        self.assertNotIn("synthetic private database detail", " ".join(logs.output))
+        draft.refresh_from_db()
+        self.assertEqual((draft.content["title"], draft.revision), ("Synthetic committed title", 1))
+
+    def test_unconfirmed_creation_links_to_the_saved_draft(self):
+        def create_then_fail(**kwargs):
+            open_or_create_edited_draft(**kwargs)
+            raise DatabaseError("synthetic private database detail")
+
+        with self.assertLogs("core.draft_views", level="ERROR"):
+            with patch("core.draft_views.open_or_create_edited_draft", side_effect=create_then_fail):
+                response = self.client.post(self.url, {"action": "create", **self.content})
+        self.assertContains(response, "Draft save could not be confirmed", status_code=503)
+        self.assertContains(response, "Check your saved draft in a new tab", status_code=503)
+        self.assertContains(response, self.content["title"], status_code=503)
+        self.assertEqual(Draft.objects.get(owner=self.owner).content, self.content)
+
     def test_validation_and_database_error_preserve_entered_text(self):
         draft = create_draft(owner=self.owner, content=self.content)
         response = self.client.post(
@@ -1078,6 +1417,12 @@ class DraftEditorTests(TestCase):
         self.assertContains(response, "Unsaved description", status_code=200)
         self.assertTrue(response.context["form"].errors)
         self.assertContains(response, 'data-has-unsaved="true"')
+        self.assertContains(
+            response,
+            '<p id="draft-save-state" role="status" aria-live="polite">'
+            'Unsaved changes. Review the errors and save again.</p>',
+            html=True,
+        )
         with self.assertLogs("core.draft_views", level="ERROR"):
             with patch("core.draft_editing.save_draft_with_template", side_effect=DatabaseError("synthetic")):
                 response = self.client.post(
@@ -1088,7 +1433,7 @@ class DraftEditorTests(TestCase):
                     },
                 )
         self.assertContains(response, "Retry after failure", status_code=503)
-        self.assertContains(response, "could not be saved", status_code=503)
+        self.assertContains(response, "could not be confirmed", status_code=503)
         draft.refresh_from_db()
         self.assertEqual(draft.content, self.content)
         self.assertEqual(draft.revision, 0)

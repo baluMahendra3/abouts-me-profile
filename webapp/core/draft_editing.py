@@ -1,8 +1,12 @@
-from dataclasses import dataclass
+import json
+from copy import deepcopy
+from dataclasses import asdict, dataclass
 from uuid import UUID
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 from core.address import normalize_draft_address
 from core.catalog import (
@@ -144,18 +148,76 @@ def open_or_create_edited_draft(*, owner: Account, edits: DraftEdits) -> tuple[D
         return draft, created
 
 
+def _save_fingerprint(
+    *, owner: Account, draft_id: UUID, expected_revision: int, edits: DraftEdits, secret: str,
+) -> str:
+    try:
+        payload = json.dumps(
+            {
+                "owner_id": str(owner.pk), "draft_id": str(draft_id),
+                "expected_revision": expected_revision, "edits": asdict(edits),
+            },
+            sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+        )
+    except (TypeError, ValueError):
+        raise ValidationError("Draft save details are invalid.") from None
+    return salted_hmac(
+        "abouts.draft-save.v1", payload, secret=secret, algorithm="sha256"
+    ).hexdigest()
+
+
 def save_edited_draft(
-    *, owner: Account, draft_id: UUID, expected_revision: int, edits: DraftEdits
+    *, owner: Account, draft_id: UUID, expected_revision: int, edits: DraftEdits,
+    operation_id: UUID | None = None,
 ) -> int:
     """Save a revision-checked draft and related changes in one transaction."""
+    if operation_id is not None and not isinstance(operation_id, UUID):
+        raise ValueError("Save operation ID must be a UUID.")
+    if operation_id is not None:
+        if type(expected_revision) is not int or expected_revision < 0:
+            raise ValueError("Expected revision must be a non-negative integer.")
+        edits = deepcopy(edits)
     with transaction.atomic():
-        draft = Draft.objects.filter(
-            pk=draft_id, owner_id=owner.pk, revision=expected_revision,
-        ).first()
+        query = Draft.objects.filter(pk=draft_id, owner_id=owner.pk)
+        if operation_id is not None:
+            draft = query.select_for_update().first()
+        else:
+            draft = query.filter(revision=expected_revision).first()
         if draft is None:
+            raise DraftWriteConflict("Draft is unavailable or has changed; reload before saving.")
+        if operation_id is not None and draft.last_save_operation_id == operation_id:
+            if (
+                draft.last_save_revision == draft.revision
+                and isinstance(draft.last_save_fingerprint, str)
+                and any(
+                    constant_time_compare(
+                        draft.last_save_fingerprint,
+                        _save_fingerprint(
+                            owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+                            edits=edits, secret=secret,
+                        ),
+                    )
+                    for secret in (settings.SECRET_KEY, *settings.SECRET_KEY_FALLBACKS)
+                )
+            ):
+                return draft.revision
+            raise DraftWriteConflict("Draft is unavailable or has changed; reload before saving.")
+        if draft.revision != expected_revision:
             raise DraftWriteConflict("Draft is unavailable or has changed; reload before saving.")
         revision = save_draft_with_template(
             owner=owner, draft_id=draft_id, expected_revision=expected_revision,
             content=edits.content, template_slug=edits.template_slug,
         )
-        return _apply_edits(owner=owner, draft=draft, revision=revision, edits=edits)
+        revision = _apply_edits(owner=owner, draft=draft, revision=revision, edits=edits)
+        if operation_id is not None:
+            fingerprint = _save_fingerprint(
+                owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+                edits=edits, secret=settings.SECRET_KEY,
+            )
+            updated = query.filter(revision=revision).update(
+                last_save_operation_id=operation_id, last_save_revision=revision,
+                last_save_fingerprint=fingerprint,
+            )
+            if updated != 1:
+                raise DraftWriteConflict("Draft is unavailable or has changed; reload before saving.")
+        return revision

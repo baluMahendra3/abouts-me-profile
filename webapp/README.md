@@ -233,8 +233,25 @@ unsaved or invalid input and is not publication. Existing drafts autosave
 while the page is open; manual saving remains available without JavaScript.
 A separate private preview shows only the last saved draft and selected
 sections. Both show search and social examples without images. Validation,
-conflicts and handled write or network errors keep input in the open form; an interrupted
-response may have committed, so check the saved draft before retrying.
+conflicts and handled write or network errors keep input in the open form.
+After an uncertain save, autosave pauses; keep a copy of the input and check
+the saved draft before explicitly retrying. The editor retries the original
+snapshot with its operation ID, then saves newer edits separately. A matching
+retry of the latest save returns its saved revision without writing twice;
+changed inputs, a newer revision or a missing prior secret can still conflict.
+New forms bind retry-enabled saves to the draft originally opened; a missing
+or stale draft reference is rejected. Older clients that omit both fields
+still target the account's current draft and need a compatibility transition
+before production.
+Only the latest receipt is kept on the draft. It contains a keyed fingerprint,
+not another copy of the draft, and uses Django's secret-key fallbacks during
+rotation. This applies to saves of an existing draft, not initial draft
+creation. The additive receipt migration was tested only in isolated in-memory
+SQLite, not on an existing database or PostgreSQL. Rolling it back discards
+receipts and can make in-flight retries conflict; assess backups and obtain
+approval before rollback. Mixed application versions may report an uncertain
+save until all servers support the new response. Pending browser edits still
+do not survive browser closure.
 The owner-only, read-only draft review checks saved content and address format,
 with links back to fields needing attention. If the separately gated development
 availability check is enabled, it also reports whether a valid address is
@@ -382,8 +399,11 @@ run for actual results. Runner usage may be subject to repository billing
 limits. Python 3.12 dependencies are version-pinned but not hash-verified;
 review security updates and retest both CI environments before changing them.
 A successful run does not establish production readiness.
+The draft change-event regression test uses Node.js when available and is
+explicitly skipped otherwise; it does not replace browser testing.
 `manage.py check --deploy` intentionally reports a Release 1 blocker while
 signup, payment and publication are incomplete, and reports enabled
-development-only customer, address, guest-ticket or test-feedback features.
+development-only customer, address, guest-ticket, test-feedback or
+test-profile-report features.
 This check is not an automatic deployment control if it is skipped; update it
 only after the corresponding functionality and release gates are genuinely complete.

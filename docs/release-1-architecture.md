@@ -152,13 +152,22 @@ atomic publication checks.
 
 The default-off development editor uses a CSRF-protected POST to
 `/account/draft/`. For its internal autosave request, a successful response
-contains `status: "saved"` and a decimal-string `revision`; validation,
-conflict, expired authentication and database-write errors return distinct
-statuses. A revision mismatch never overwrites newer data. An interrupted
-response has an unknown outcome: retain the text and check or retry; a retry
-can report a conflict if the first write committed. These routes are not a
-stable public API, and client-side retention does not survive every browser
-closure or device failure.
+contains `status: "saved"`, a decimal-string `revision` greater than the
+submitted revision and a next save-operation ID. Validation, conflict, expired
+authentication and database-write errors return distinct statuses. A revision
+mismatch never overwrites newer data. An uncertain autosave pauses until an
+explicit retry of the original in-memory request; newer edits are saved
+afterward. The server stores only the latest operation ID, resulting revision
+and keyed fingerprint on the draft. New forms also carry the original draft
+reference; the service checks it against the authenticated owner. A matching
+retry returns that revision without another write; changed inputs, a replaced
+draft, a newer revision or an unavailable prior secret result in a conflict.
+Legacy requests omitting the reference still target the owner's current draft
+and need a compatibility transition before production. Initial draft creation is
+not covered. The additive migration has only been checked in isolated SQLite;
+rollback discards receipts, and mixed application versions can
+leave a save uncertain. These routes are not a stable public API, and pending
+edits do not survive every browser closure or device failure.
 
 ## Main data relationships
 

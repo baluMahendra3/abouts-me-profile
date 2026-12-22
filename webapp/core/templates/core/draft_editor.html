@@ -5,9 +5,9 @@
 <h1>{% if editing %}Your draft{% else %}Start a draft{% endif %}</h1>
 <p class="notice">This is a private development draft. It is not published. Only one draft is allowed per account.</p>
 {% if editing %}
-<p>Changes save automatically while this page is open when JavaScript is available. You can also save manually.</p>
+<p>Changes save automatically while this page is open when JavaScript is available, unless a save needs your attention. You can also save manually.</p>
 <noscript><p>Autosave is unavailable without JavaScript. Use Save draft.</p></noscript>
-<p id="draft-save-state" role="status" aria-live="polite">No unsaved changes.</p>
+<p id="draft-save-state" role="status" aria-live="polite">{% if save_outcome_uncertain %}Save status is uncertain. Keep a copy of your text and check the saved draft before retrying.{% elif form.errors %}Unsaved changes. Review the errors and save again.{% else %}No unsaved changes.{% endif %}</p>
 <div id="draft-save-errors" class="form-errors" role="alert" hidden></div>
 <button id="draft-save-retry" type="button" hidden>Retry saving</button>
 {% else %}
@@ -22,7 +22,7 @@
 {% if saved %}<p id="draft-saved-notice" role="status">Your draft was saved.</p>{% endif %}
 {% if form.errors %}
 <div id="draft-form-errors" class="form-errors" tabindex="-1" role="group" aria-labelledby="draft-form-errors-title">
-  <h2 id="draft-form-errors-title">Your draft was not saved</h2>
+  <h2 id="draft-form-errors-title">{% if save_outcome_uncertain %}Draft save could not be confirmed{% else %}Your draft needs attention{% endif %}</h2>
   {{ form.non_field_errors }}
   {% for field in form %}
     {% if field.errors %}
@@ -31,6 +31,9 @@
   {% endfor %}
 </div>
 <script>document.getElementById("draft-form-errors").focus();</script>
+{% endif %}
+{% if save_outcome_uncertain and not draft_exists %}
+<p><a href="{% url 'draft-editor' %}" target="_blank" rel="noopener">Check your saved draft in a new tab</a></p>
 {% endif %}
 {% if draft_exists and form.errors %}
 <p><a href="{% url 'draft-editor' %}" target="_blank" rel="noopener">Open your existing draft in a new tab</a></p>
@@ -43,9 +46,10 @@
 </div>
 <div class="preview-layout">
 <section id="draft-edit-panel" aria-label="Edit draft">
-<form id="draft-form" method="post" action="{% url 'draft-editor' %}" data-has-unsaved="{% if form.errors %}true{% else %}false{% endif %}">
+<form id="draft-form" method="post" action="{% url 'draft-editor' %}" data-has-unsaved="{% if form.errors %}true{% else %}false{% endif %}" data-save-uncertain="{% if save_outcome_uncertain %}true{% else %}false{% endif %}">
   {% csrf_token %}
   {{ form.revision }}
+  {% if editing %}{{ form.draft_reference }}{{ form.save_operation_id }}{% endif %}
   <input type="hidden" name="sections_present" value="1">
   <input type="hidden" name="section_order_present" value="1">
   <input type="hidden" name="section_details_present" value="1">
@@ -296,17 +300,55 @@
   const state = document.getElementById("draft-save-state");
   const errors = document.getElementById("draft-save-errors");
   const retry = document.getElementById("draft-save-retry");
+  const previousErrors = document.getElementById("draft-form-errors");
   const previousNotice = document.getElementById("draft-saved-notice");
+  const uncertainMessage = "Save status is uncertain. Keep a copy of your text and retry, or check the saved draft.";
   let dirty = form.dataset.hasUnsaved === "true";
   let saving = false;
   let blocked = false;
+  let uncertain = form.dataset.saveUncertain === "true";
   let editVersion = 0;
+  let pending = null;
   let timer;
-  if (dirty) state.textContent = "Unsaved changes. Review the errors and save again.";
+  if (uncertain) {
+    state.textContent = uncertainMessage;
+    retry.hidden = false;
+    pending = captureSave();
+  } else if (dirty) {
+    state.textContent = "Unsaved changes. Review the errors and save again.";
+  }
 
   function schedule() {
     clearTimeout(timer);
-    if (!saving && !blocked) timer = setTimeout(save, 1500);
+    if (!saving && !blocked && !uncertain) timer = setTimeout(save, 1500);
+  }
+
+  function showUncertain() {
+    uncertain = true;
+    dirty = true;
+    state.textContent = uncertainMessage;
+    retry.hidden = false;
+  }
+
+  function isNewerRevision(next, previous) {
+    if (typeof next !== "string" || typeof previous !== "string" ||
+        !/^\d+$/.test(next) || !/^\d+$/.test(previous)) return false;
+    const newValue = next.replace(/^0+(?=\d)/, "");
+    const oldValue = previous.replace(/^0+(?=\d)/, "");
+    return newValue.length > oldValue.length ||
+      (newValue.length === oldValue.length && newValue > oldValue);
+  }
+
+  function isValidOperationId(value) {
+    return typeof value === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+  }
+
+  function captureSave() {
+    const data = new FormData(form);
+    data.set("action", "save");
+    data.set("autosave", "1");
+    return {data, version: editVersion};
   }
 
   function showErrors(result) {
@@ -349,16 +391,14 @@
   }
 
   async function save() {
-    if (!dirty || saving || blocked) return;
+    if (!dirty || saving || blocked || uncertain) return;
     clearTimeout(timer);
     saving = true;
     retry.hidden = true;
     errors.hidden = true;
     state.textContent = "Saving your draft...";
-    const submittedVersion = editVersion;
-    const data = new FormData(form);
-    data.set("action", "save");
-    data.set("autosave", "1");
+    if (pending === null) pending = captureSave();
+    const {data, version: submittedVersion} = pending;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     let reschedule = false;
@@ -373,8 +413,15 @@
       const contentType = response.headers.get("content-type") || "";
       if (!contentType.includes("application/json")) throw new Error("Unexpected save response");
       const result = await response.json();
-      if (response.ok && result.status === "saved" && /^\d+$/.test(result.revision)) {
+      if (response.ok && result.status === "saved" &&
+          isNewerRevision(result.revision, data.get("revision")) &&
+          isValidOperationId(result.next_save_operation_id) &&
+          result.next_save_operation_id.toLowerCase() !==
+            String(data.get("save_operation_id") || "").toLowerCase()) {
         form.elements.namedItem("revision").value = result.revision;
+        form.elements.namedItem("save_operation_id").value = result.next_save_operation_id;
+        pending = null;
+        if (previousErrors) previousErrors.hidden = true;
         form.dispatchEvent(new CustomEvent("draft:saved", {
           detail: {
             templateSlug: data.get("template_slug") || "",
@@ -388,26 +435,28 @@
         dirty = submittedVersion !== editVersion;
         state.textContent = dirty ? "Saving newer changes..." : "Draft saved.";
         reschedule = dirty;
-      } else if (result.status === "conflict") {
+      } else if (response.status === 409 && result.status === "conflict") {
         blocked = true;
         dirty = true;
-        state.textContent = "The saved draft changed elsewhere. Copy your unsaved text before opening the saved draft.";
+        state.textContent = "This save could not be applied because the saved draft changed or is unavailable. Copy your current text before checking it.";
         showErrors(result);
-      } else if (result.status === "authentication_required") {
+      } else if (response.status === 401 && result.status === "authentication_required") {
         blocked = true;
         dirty = true;
         state.textContent = "Your session expired. Copy your unsaved text before signing in again.";
-      } else {
+      } else if ((response.status === 400 || response.status === 409) && result.status === "invalid") {
+        pending = null;
         dirty = true;
-        state.textContent = "Draft not saved. Keep your text, correct any errors, and retry.";
+        state.textContent = "This save was not applied. Keep your text, correct any errors, and retry.";
         showErrors(result);
         retry.hidden = false;
         reschedule = submittedVersion !== editVersion;
+      } else {
+        showUncertain();
+        showErrors(result);
       }
     } catch (error) {
-      dirty = true;
-      state.textContent = "Save status is uncertain. Keep a copy of your text and retry, or open the saved draft to check.";
-      retry.hidden = false;
+      showUncertain();
     } finally {
       clearTimeout(timeout);
       saving = false;
@@ -420,22 +469,57 @@
     dirty = true;
     if (previousNotice) previousNotice.hidden = true;
     if (!blocked) {
+      if (uncertain) {
+        state.textContent = uncertainMessage;
+        retry.hidden = false;
+        return;
+      }
       state.textContent = saving ? "Saving your draft..." : "Unsaved changes.";
       retry.hidden = true;
       schedule();
     }
   }
 
-  form.addEventListener("input", changed);
-  form.addEventListener("change", changed);
+  function registerDraftChangeHandlers(form, onChange) {
+    let lastInputTarget = null;
+    let lastInputValue;
+
+    function eventValue(target) {
+      if (target instanceof HTMLInputElement &&
+          (target.type === "checkbox" || target.type === "radio")) return target.checked;
+      if (target instanceof HTMLSelectElement && target.multiple) {
+        return JSON.stringify(Array.from(target.selectedOptions, option => option.value));
+      }
+      if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement ||
+          target instanceof HTMLTextAreaElement) return target.value;
+      return undefined;
+    }
+
+    form.addEventListener("input", event => {
+      lastInputTarget = event.target;
+      lastInputValue = eventValue(event.target);
+      onChange();
+    });
+    form.addEventListener("change", event => {
+      // Text controls can report the same edit again when they lose focus.
+      const duplicate = event.target === lastInputTarget &&
+        eventValue(event.target) === lastInputValue;
+      lastInputTarget = null;
+      if (!duplicate) onChange();
+    });
+  }
+
+  registerDraftChangeHandlers(form, changed);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (blocked) return;
+    uncertain = false;
     dirty = true;
     clearTimeout(timer);
     save();
   });
   retry.addEventListener("click", () => {
+    uncertain = false;
     dirty = true;
     save();
   });

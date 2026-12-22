@@ -48,9 +48,32 @@ class Draft(models.Model):
     )
     appearance_preset = models.CharField(max_length=32, default=DEFAULT_ECONOMY_APPEARANCE)
     revision = models.PositiveBigIntegerField(default=0)
+    last_save_operation_id = models.UUIDField(null=True, blank=True)
+    last_save_revision = models.PositiveBigIntegerField(null=True, blank=True)
+    last_save_fingerprint = models.CharField(max_length=64, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     review_due_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        last_save_operation_id__isnull=True,
+                        last_save_revision__isnull=True,
+                        last_save_fingerprint__isnull=True,
+                    )
+                    | models.Q(
+                        last_save_operation_id__isnull=False,
+                        last_save_revision__isnull=False,
+                        last_save_fingerprint__isnull=False,
+                        last_save_revision__lte=models.F("revision"),
+                    )
+                ),
+                name="draft_save_receipt_shape",
+            ),
+        ]
 
 
 class DraftReviewReminder(models.Model):

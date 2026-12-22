@@ -3,9 +3,11 @@ from datetime import timedelta
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import (
+    DatabaseError,
     IntegrityError,
     close_old_connections,
     connection,
@@ -14,7 +16,7 @@ from django.db import (
 )
 from django.db.models import F
 from django.db.models.query import QuerySet
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 
 from core import drafts as draft_service
 from core import draft_reviews as review_service
@@ -132,6 +134,152 @@ class DraftEditingContractTests(TestCase):
         self.assertEqual(draft.content, self.content)
         self.assertEqual(draft.template_slug, "general-simple")
         self.assertEqual(draft.revision, 0)
+
+    def test_matching_save_retry_returns_the_original_revision(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        changes = self.edits()
+        first = save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            edits=changes, operation_id=operation_id,
+        )
+        retry = save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            edits=changes, operation_id=operation_id,
+        )
+        draft.refresh_from_db()
+        self.assertEqual((first, retry, draft.revision), (1, 1, 1))
+        self.assertEqual(draft.content["title"], "Changed")
+        self.assertNotIn("Changed", draft.last_save_fingerprint)
+
+    def test_retry_ignores_mapping_order_and_retains_all_saved_changes(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        changes = self.edits(sections=("about",), section_order=("about",))
+        first = save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            edits=changes, operation_id=operation_id,
+        )
+        reordered = self.edits(
+            content=dict(reversed(list(changes.content.items()))),
+            sections=("about",), section_order=("about",),
+        )
+        retry = save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            edits=reordered, operation_id=operation_id,
+        )
+        draft.refresh_from_db()
+        self.assertEqual((first, retry, draft.revision), (2, 2, 2))
+        self.assertEqual(draft.section_order, ["about"])
+
+    def test_save_retry_rejects_changed_input_and_other_owners(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            edits=self.edits(), operation_id=operation_id,
+        )
+        for owner, revision, edits in (
+            (self.owner, 0, self.edits(content={**self.content, "title": "Different"})),
+            (self.owner, 1, self.edits()),
+            (Account.objects.create(), 0, self.edits()),
+        ):
+            with self.subTest(owner=owner.pk, revision=revision), self.assertRaises(DraftWriteConflict):
+                save_edited_draft(
+                    owner=owner, draft_id=draft.pk, expected_revision=revision,
+                    edits=edits, operation_id=operation_id,
+                )
+        draft.refresh_from_db()
+        self.assertEqual((draft.content["title"], draft.revision), ("Changed", 1))
+
+    def test_save_retry_does_not_hide_a_later_draft_change(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            edits=self.edits(), operation_id=operation_id,
+        )
+        save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=1,
+            edits=self.edits(content={**self.content, "title": "Later"}),
+        )
+        with self.assertRaises(DraftWriteConflict):
+            save_edited_draft(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                edits=self.edits(), operation_id=operation_id,
+            )
+        draft.refresh_from_db()
+        self.assertEqual((draft.content["title"], draft.revision), ("Later", 2))
+
+    def test_receipt_write_failure_rolls_back_the_draft(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        update = QuerySet.update
+
+        def fail_receipt(queryset, **changes):
+            if queryset.model is Draft and "last_save_operation_id" in changes:
+                raise DatabaseError("synthetic failure")
+            return update(queryset, **changes)
+
+        with patch.object(QuerySet, "update", new=fail_receipt):
+            with self.assertRaises(DatabaseError):
+                save_edited_draft(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                    edits=self.edits(), operation_id=uuid4(),
+                )
+        draft.refresh_from_db()
+        self.assertEqual((draft.content, draft.revision), (self.content, 0))
+        self.assertIsNone(draft.last_save_operation_id)
+
+    def test_retry_accepts_a_configured_previous_secret(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        with override_settings(SECRET_KEY="synthetic-old-key", SECRET_KEY_FALLBACKS=[]):
+            save_edited_draft(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                edits=self.edits(), operation_id=operation_id,
+            )
+        with override_settings(
+            SECRET_KEY="synthetic-new-key", SECRET_KEY_FALLBACKS=["synthetic-old-key"]
+        ):
+            revision = save_edited_draft(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                edits=self.edits(), operation_id=operation_id,
+            )
+        self.assertEqual(revision, 1)
+        with override_settings(SECRET_KEY="synthetic-new-key", SECRET_KEY_FALLBACKS=[]):
+            with self.assertRaises(DraftWriteConflict):
+                save_edited_draft(
+                    owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                    edits=self.edits(), operation_id=operation_id,
+                )
+
+    def test_retry_rejects_nonserializable_values_without_overwriting(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        operation_id = uuid4()
+        save_edited_draft(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            edits=self.edits(), operation_id=operation_id,
+        )
+        with self.assertRaises(ValidationError):
+            save_edited_draft(
+                owner=self.owner, draft_id=draft.pk, expected_revision=0,
+                edits=self.edits(content={**self.content, "title": object()}),
+                operation_id=operation_id,
+            )
+        draft.refresh_from_db()
+        self.assertEqual((draft.content["title"], draft.revision), ("Changed", 1))
+
+    def test_database_rejects_partial_save_receipts(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Draft.objects.filter(pk=draft.pk).update(last_save_operation_id=uuid4())
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Draft.objects.filter(pk=draft.pk).update(
+                last_save_operation_id=uuid4(), last_save_revision=1,
+                last_save_fingerprint="synthetic-fingerprint",
+            )
+        draft.refresh_from_db()
+        self.assertIsNone(draft.last_save_operation_id)
 
 
 class DraftStorageTests(TestCase):
@@ -859,6 +1007,51 @@ class DraftConcurrencyTests(TransactionTestCase):
 
         with patch("core.drafts._draft_at_revision", side_effect=synchronized_read):
             return self.run_in_parallel(first, second)
+
+    def test_concurrent_matching_save_retries_share_one_revision(self):
+        operation_id = uuid4()
+        barrier = Barrier(2)
+        changes = DraftEdits(
+            content={**self.content, "title": "Synthetic retry"},
+            template_slug=None, sections=None, section_order=None, section_titles=None,
+            section_texts=None, presentation=None,
+        )
+
+        def save():
+            barrier.wait(timeout=10)
+            return save_edited_draft(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                edits=changes, operation_id=operation_id,
+            )
+
+        results = self.run_in_parallel(save, save)
+        self.assertEqual(results, [("success", 1), ("success", 1)])
+        self.draft.refresh_from_db()
+        self.assertEqual((self.draft.content["title"], self.draft.revision), ("Synthetic retry", 1))
+
+    def test_concurrent_conflicting_save_retries_do_not_overwrite(self):
+        operation_id = uuid4()
+        barrier = Barrier(2)
+
+        def save(title):
+            barrier.wait(timeout=10)
+            changes = DraftEdits(
+                content={**self.content, "title": title},
+                template_slug=None, sections=None, section_order=None, section_titles=None,
+                section_texts=None, presentation=None,
+            )
+            return save_edited_draft(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                edits=changes, operation_id=operation_id,
+            )
+
+        results = self.run_in_parallel(
+            lambda: save("Synthetic first"), lambda: save("Synthetic second")
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertIn(self.draft.content["title"], ("Synthetic first", "Synthetic second"))
+        self.assertEqual(self.draft.revision, 1)
 
     def test_competing_section_changes_do_not_overwrite_each_other(self):
         results = self.run_competing_writes(

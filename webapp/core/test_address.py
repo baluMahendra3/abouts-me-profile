@@ -1,5 +1,7 @@
+import re
+
 from django.test import Client, SimpleTestCase, override_settings
-from django.urls import reverse
+from django.urls import get_resolver, reverse
 
 from core.address import ProfileAddressForm
 
@@ -34,11 +36,24 @@ class ProfileAddressFormTests(SimpleTestCase):
             "billing",
             "templates",
             "address",
+            "ACCOUNT",
         ):
             with self.subTest(value=value):
                 form = ProfileAddressForm({"name": value})
                 self.assertFalse(form.is_valid())
                 self.assertIn("name", form.errors)
+
+    def test_literal_top_level_routes_cannot_be_chosen_as_profile_addresses(self):
+        routes = set()
+        for pattern in get_resolver().url_patterns:
+            prefix = str(pattern.pattern).split("/", 1)[0].lower()
+            if re.fullmatch(r"[a-z0-9][a-z0-9-]{3,98}[a-z0-9]", prefix):
+                routes.add(prefix)
+        self.assertIn("account", routes)
+        for route in routes:
+            with self.subTest(route=route):
+                form = ProfileAddressForm({"name": route})
+                self.assertFalse(form.is_valid(), f"Top-level route {route!r} was not reserved")
 
 
 @override_settings(ABOUTS_ADDRESS_AVAILABILITY_ENABLED=False)

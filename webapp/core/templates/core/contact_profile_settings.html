@@ -12,8 +12,10 @@
   {% for field in form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
 </div>
 {% endif %}
-<p class="preview-text">Profile reference: {{ profile.pk }}</p>
-<p>Contact form setting: {% if profile.contact_form_enabled %}Enabled{% else %}Disabled{% endif %}</p>
+<dl>
+  <dt>Profile reference</dt><dd class="preview-text">{{ profile.pk }}</dd>
+  <dt>Contact form setting</dt><dd>{% if profile.contact_form_enabled %}Enabled{% else %}Disabled{% endif %}</dd>
+</dl>
 {% if not outcome_uncertain %}
 <form method="post">
   {% csrf_token %}

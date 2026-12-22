@@ -5,11 +5,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>abouts.me</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      display: grid; min-height: 100vh; margin: 0; padding: 1.5rem;
+      place-items: center; background: #f8f8fb; color: #1b1b25;
+      font: 1rem/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main {
+      width: min(100%, 42rem); overflow: hidden; border: 1px solid #dedee7;
+      border-radius: 1.25rem; background: white; box-shadow: 0 16px 42px rgba(32,29,65,.07);
+    }
+    .cover {
+      height: 10rem; background: radial-gradient(circle at 20% 100%, #c4beff, transparent 48%),
+        radial-gradient(circle at 85% 10%, #f7d1e8, transparent 43%), #ededfc;
+    }
+    .content { padding: clamp(1.5rem, 5vw, 3rem); }
+    .label { color: #5142a0; font-size: .76rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: .5rem 0; font-size: clamp(2.5rem, 7vw, 4rem); line-height: 1.05; letter-spacing: -.06em; }
+    p { max-width: 32rem; }
+  </style>
 </head>
 <body>
   <main>
-    <h1>abouts.me</h1>
-    <p>Our profile platform is under development. Profile creation is not yet available.</p>
+    <div class="cover" aria-hidden="true"></div>
+    <div class="content">
+      <p class="label">A little space of your own</p>
+      <h1>abouts.me</h1>
+      <p>Our profile platform is under development. Profile creation is not yet available.</p>
+    </div>
   </main>
 </body>
 </html>

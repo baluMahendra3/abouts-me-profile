@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from decimal import Decimal
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
@@ -11,11 +12,14 @@ from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from core.coupon_calculation import CouponNotEligible
+from core.coupon_codes import CouponCodeUnavailable, CouponDiscountUnavailable, create_internal_coupon
 from core.coupon_reservations import (
     CouponConflict,
     bind_coupon_charge,
     reserve_coupon_for_charge,
+    reserve_coupon_code_for_charge,
     reserve_coupon_use,
+    validate_locked_coupon_eligibility,
 )
 from core.models import (
     Account,
@@ -266,7 +270,154 @@ class CouponReservationTests(TestCase):
         )
 
 
+class CouponCodeReservationTests(TestCase):
+    def setUp(self):
+        self.owner = Account.objects.create()
+        self.profile = Profile.objects.create(owner=self.owner)
+        self.coupon, _ = create_internal_coupon(
+            code="SAVE-20", expires_at=timezone.now() + timedelta(days=1),
+            usage_limit=1, all_customers=True, operation_id=uuid4(), fixed_discount_paise=2000,
+        )
+
+    def reserve(self, *, code="SAVE-20", operation_id=None, charge_reference=None):
+        return reserve_coupon_code_for_charge(
+            code=code, owner=self.owner, profile_id=self.profile.pk,
+            operation_id=operation_id or uuid4(), charge_reference=charge_reference or uuid4(),
+        )
+
+    def test_normalized_code_reserves_and_retries_without_a_charge(self):
+        operation, charge = uuid4(), uuid4()
+        first = self.reserve(code=" save-20 ", operation_id=operation, charge_reference=charge)
+        retry = self.reserve(code="SAVE-20", operation_id=operation, charge_reference=charge)
+        self.assertTrue(first.reservation_created)
+        self.assertTrue(first.binding_created)
+        self.assertFalse(retry.reservation_created)
+        self.assertFalse(retry.binding_created)
+        self.assertEqual(first.reservation.pk, retry.reservation.pk)
+        self.assertEqual(first.binding.pk, retry.binding.pk)
+        self.assertEqual(CouponReservation.objects.count(), 1)
+        self.assertEqual(CouponChargeBinding.objects.count(), 1)
+
+    def test_retry_after_expiry_is_not_a_fresh_eligibility_decision(self):
+        operation, charge = uuid4(), uuid4()
+        original = self.reserve(operation_id=operation, charge_reference=charge)
+        self.coupon.expires_at = timezone.now()
+        self.coupon.save(update_fields=["expires_at"])
+        retry = self.reserve(operation_id=operation, charge_reference=charge)
+        self.assertFalse(retry.reservation_created)
+        self.assertEqual(retry.reservation.pk, original.reservation.pk)
+        with self.assertRaises(CouponNotEligible):
+            self.reserve()
+        self.assertEqual(CouponReservation.objects.count(), 1)
+
+    def test_code_change_does_not_duplicate_an_existing_reservation(self):
+        operation, charge = uuid4(), uuid4()
+        original = self.reserve(operation_id=operation, charge_reference=charge)
+        self.coupon.code = "MOVED"
+        self.coupon.save(update_fields=["code"])
+        with self.assertRaises(CouponCodeUnavailable):
+            self.reserve(operation_id=operation, charge_reference=charge)
+        retry = self.reserve(code="MOVED", operation_id=operation, charge_reference=charge)
+        self.assertFalse(retry.reservation_created)
+        self.assertEqual(retry.reservation.pk, original.reservation.pk)
+        self.assertEqual(CouponReservation.objects.count(), 1)
+
+    def test_unknown_invalid_and_unconfigured_codes_do_not_reserve(self):
+        Coupon.objects.create(code="UNCONFIGURED")
+        for code, error in (
+            ("UNKNOWN", CouponCodeUnavailable),
+            ("bad code", CouponCodeUnavailable),
+            ("UNCONFIGURED", CouponDiscountUnavailable),
+        ):
+            with self.subTest(code=code), self.assertRaises(error):
+                self.reserve(code=code)
+        self.assertFalse(CouponReservation.objects.exists())
+        self.assertFalse(CouponChargeBinding.objects.exists())
+
+    def test_expiry_limit_and_account_eligibility_are_enforced(self):
+        self.coupon.expires_at = timezone.now()
+        self.coupon.save(update_fields=["expires_at"])
+        with self.assertRaises(CouponNotEligible):
+            self.reserve()
+        self.coupon.expires_at = timezone.now() + timedelta(days=1)
+        self.coupon.all_customers = False
+        self.coupon.save(update_fields=["expires_at", "all_customers"])
+        with self.assertRaises(CouponNotEligible):
+            self.reserve()
+        CouponEligibleAccount.objects.create(coupon=self.coupon, account=self.owner)
+        self.reserve()
+        other_profile = Profile.objects.create(owner=self.owner)
+        with self.assertRaises(CouponNotEligible):
+            reserve_coupon_code_for_charge(
+                code="SAVE-20", owner=self.owner, profile_id=other_profile.pk,
+                operation_id=uuid4(), charge_reference=uuid4(),
+            )
+        self.assertEqual(CouponReservation.objects.count(), 1)
+
+    def test_unowned_profile_and_conflicting_retries_fail_closed(self):
+        operation, charge = uuid4(), uuid4()
+        original = self.reserve(operation_id=operation, charge_reference=charge)
+        other, _ = create_internal_coupon(
+            code="OTHER", expires_at=None, usage_limit=None, all_customers=True,
+            operation_id=uuid4(), fixed_discount_paise=100,
+        )
+        with self.assertRaises(CouponConflict):
+            self.reserve(code=other.code, operation_id=operation, charge_reference=charge)
+        with self.assertRaises(CouponConflict):
+            self.reserve(operation_id=operation, charge_reference=uuid4())
+        with self.assertRaises(CouponConflict):
+            reserve_coupon_code_for_charge(
+                code="SAVE-20", owner=Account.objects.create(), profile_id=self.profile.pk,
+                operation_id=uuid4(), charge_reference=uuid4(),
+            )
+        self.assertEqual(CouponReservation.objects.count(), 1)
+        self.assertEqual(CouponChargeBinding.objects.get().pk, original.binding.pk)
+
+    def test_binding_failure_rolls_back_capacity(self):
+        with patch.object(CouponChargeBinding.objects, "get_or_create", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                self.reserve()
+        self.assertFalse(CouponReservation.objects.exists())
+        self.assertFalse(CouponChargeBinding.objects.exists())
+
+    def test_coupon_lookup_database_failure_is_not_reported_as_unavailable(self):
+        with patch.object(Coupon.objects, "select_for_update", side_effect=DatabaseError("synthetic")):
+            with self.assertRaisesMessage(DatabaseError, "synthetic"):
+                self.reserve()
+        self.assertFalse(CouponReservation.objects.exists())
+        self.assertFalse(CouponChargeBinding.objects.exists())
+
+    def test_invalid_operation_and_charge_references_are_rejected(self):
+        for operation, charge in ((None, uuid4()), (uuid4(), None)):
+            with self.subTest(operation=operation, charge=charge), self.assertRaises(ValueError):
+                reserve_coupon_code_for_charge(
+                    code="SAVE-20", owner=self.owner, profile_id=self.profile.pk,
+                    operation_id=operation, charge_reference=charge,
+                )
+        self.assertFalse(CouponReservation.objects.exists())
+
+    def test_invalid_owner_and_profile_are_rejected(self):
+        for owner, profile_id in ((Account(pk=None), self.profile.pk), (self.owner, None)):
+            with self.subTest(owner=owner.pk, profile_id=profile_id), self.assertRaises(CouponConflict):
+                reserve_coupon_code_for_charge(
+                    code="SAVE-20", owner=owner, profile_id=profile_id,
+                    operation_id=uuid4(), charge_reference=uuid4(),
+                )
+        self.assertFalse(CouponReservation.objects.exists())
+
+
 class CouponChargeBindingTransactionTests(TransactionTestCase):
+    def test_locked_eligibility_requires_a_transaction_and_persisted_coupon(self):
+        coupon = Coupon.objects.create()
+        owner = Account.objects.create()
+        with self.assertRaisesMessage(RuntimeError, "outer transaction"):
+            validate_locked_coupon_eligibility(coupon=coupon, owner_id=owner.pk, at=timezone.now())
+        with transaction.atomic():
+            with self.assertRaises(CouponConflict):
+                validate_locked_coupon_eligibility(
+                    coupon=Coupon(), owner_id=owner.pk, at=timezone.now()
+                )
+
     def test_binding_requires_an_outer_transaction(self):
         owner = Account.objects.create()
         profile = Profile.objects.create(owner=owner)
@@ -283,6 +434,68 @@ class CouponChargeBindingTransactionTests(TransactionTestCase):
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class CouponReservationConcurrencyTests(TransactionTestCase):
+    def test_competing_code_reservations_cannot_exceed_one_use(self):
+        owner = Account.objects.create()
+        profiles = [Profile.objects.create(owner=owner) for _ in range(2)]
+        coupon, _ = create_internal_coupon(
+            code="SAVE-20", expires_at=None, usage_limit=1, all_customers=True,
+            operation_id=uuid4(), fixed_discount_paise=2000,
+        )
+        barrier = Barrier(2)
+
+        def reserve(profile_id):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    reserve_coupon_code_for_charge(
+                        code="save-20", owner=owner, profile_id=profile_id,
+                        operation_id=uuid4(), charge_reference=uuid4(),
+                    )
+                    return "reserved"
+                except CouponNotEligible:
+                    return "unavailable"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(reserve, profile.pk) for profile in profiles]
+            self.assertCountEqual(
+                [future.result(timeout=30) for future in futures], ["reserved", "unavailable"]
+            )
+        self.assertEqual(CouponReservation.objects.filter(coupon=coupon).count(), 1)
+        self.assertEqual(CouponChargeBinding.objects.count(), 1)
+
+    def test_concurrent_code_retries_share_one_reservation_and_binding(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        create_internal_coupon(
+            code="SAVE-20", expires_at=None, usage_limit=1, all_customers=True,
+            operation_id=uuid4(), percentage_discount=Decimal("10"),
+        )
+        operation, charge = uuid4(), uuid4()
+        barrier = Barrier(2)
+
+        def reserve():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                result = reserve_coupon_code_for_charge(
+                    code="SAVE-20", owner=owner, profile_id=profile.pk,
+                    operation_id=operation, charge_reference=charge,
+                )
+                return result.reservation.pk, result.binding.pk, result.reservation_created
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(reserve) for _ in range(2)]
+            first, second = [future.result(timeout=30) for future in futures]
+        self.assertEqual(first[:2], second[:2])
+        self.assertCountEqual([first[2], second[2]], [True, False])
+        self.assertEqual(CouponReservation.objects.count(), 1)
+        self.assertEqual(CouponChargeBinding.objects.count(), 1)
+
     def test_competing_profiles_cannot_exceed_one_use(self):
         owner = Account.objects.create()
         profiles = [Profile.objects.create(owner=owner) for _ in range(2)]

@@ -7,9 +7,15 @@ from core.contact_views import (
     contact_profile_settings,
     contact_settings,
 )
-from core.draft_views import draft_editor, draft_preview
+from core.draft_views import draft_editor, draft_preview, draft_review
 from core.health import database_connectivity, liveness
-from core.support_views import support_ticket_create, support_ticket_detail, support_ticket_list
+from core.support_views import (
+    guest_support_ticket_create,
+    support_ticket_create,
+    support_ticket_detail,
+    support_ticket_list,
+    support_ticket_reopen,
+)
 from core.views import (
     account_home,
     index,
@@ -28,6 +34,7 @@ urlpatterns = [
     path("account/", account_home, name="account"),
     path("account/draft/", draft_editor, name="draft-editor"),
     path("account/draft/preview/", draft_preview, name="draft-preview"),
+    path("account/draft/review/", draft_review, name="draft-review"),
     path("account/contacts/", contact_inbox, name="contact-inbox"),
     path("account/contacts/settings/", contact_settings, name="contact-settings"),
     path(
@@ -39,6 +46,8 @@ urlpatterns = [
     path("account/support/", support_ticket_list, name="support-ticket-list"),
     path("account/support/new/", support_ticket_create, name="support-ticket-create"),
     path("account/support/<uuid:ticket_id>/", support_ticket_detail, name="support-ticket-detail"),
+    path("account/support/<uuid:ticket_id>/reopen/", support_ticket_reopen, name="support-ticket-reopen"),
+    path("support/test-ticket/", guest_support_ticket_create, name="support-guest-create"),
     path("account/sign-out/", sign_out, name="sign-out"),
     path("templates/", template_catalog, name="template-catalog"),
     path("templates/<slug:slug>/", template_preview, name="template-preview"),

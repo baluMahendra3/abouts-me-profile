@@ -54,7 +54,7 @@ class AddressAvailabilityViewTests(TestCase):
         taken = self.client.post(self.check_url, {"name": "TAKEN-NAME"})
         self.assertEqual(taken.json(), {"status": "reserved", "name": "taken-name"})
         with patch("core.address_views.address_is_available") as availability:
-            for name in ("bad_name", "admin", "abcd"):
+            for name in ("bad_name", "admin", "account", "abcd"):
                 with self.subTest(name=name):
                     invalid = self.client.post(self.check_url, {"name": name})
                     self.assertEqual(invalid.status_code, 400)
@@ -75,6 +75,15 @@ class AddressAvailabilityViewTests(TestCase):
         self.assertEqual(live.json()["status"], "error")
         self.assertNotContains(live, "synthetic secret", status_code=503)
         self.assertNotIn("synthetic secret", " ".join(logs.output))
+
+    def test_existing_route_conflict_is_not_changed_by_validation(self):
+        profile = Profile.objects.create(owner=Account.objects.create())
+        reservation = ProfileAddress.objects.create(profile=profile, name="account")
+        response = self.client.post(self.check_url, {"name": "ACCOUNT"})
+        self.assertEqual(response.status_code, 400)
+        reservation.refresh_from_db()
+        self.assertEqual(reservation.name, "account")
+        self.assertEqual(ProfileAddress.objects.count(), 2)
 
     def test_live_check_requires_post_and_csrf(self):
         self.assertEqual(self.client.get(self.check_url).status_code, 405)

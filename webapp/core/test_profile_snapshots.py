@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
+from urllib.parse import quote
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -18,6 +19,7 @@ from core.drafts import (
     save_draft,
     select_draft_sections,
     set_draft_appearance,
+    set_draft_contact_actions,
     set_draft_desired_address,
     set_draft_section_text,
     set_draft_search_metadata,
@@ -187,6 +189,132 @@ class ProfileSnapshotTests(TestCase):
         self.assertEqual(preview["sections"], [{"slug": "about", "title": "About", "text": "Visible about"}])
         self.assertNotIn("Hidden services", json.dumps(preview))
         self.assertEqual(snapshot.data["section_texts"]["services"], "Hidden services")
+
+    def test_contact_text_snapshot_uses_new_schema_and_respects_selection(self):
+        revision = set_draft_section_text(
+            owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+            section="contact", text="Synthetic contact",
+        )
+        snapshot = capture_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, draft_id=self.draft.pk,
+            expected_revision=revision, operation_id=uuid4(),
+        )
+        self.assertEqual(snapshot.data["schema_version"], 4)
+        self.assertNotIn(
+            "Synthetic contact",
+            json.dumps(preview_profile_snapshot(
+                owner=self.owner, profile_id=self.profile.pk, snapshot_id=snapshot.pk
+            )),
+        )
+        revision = set_draft_desired_address(
+            owner=self.owner, draft_id=self.draft.pk, expected_revision=revision, name="my-"
+        )
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=self.draft.pk,
+            expected_revision=revision, sections=["contact"],
+        )
+        selected = capture_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, draft_id=self.draft.pk,
+            expected_revision=revision, operation_id=uuid4(),
+        )
+        preview = preview_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, snapshot_id=selected.pk
+        )
+        self.assertEqual(preview["sections"][0]["text"], "Synthetic contact")
+        restored_owner = Account.objects.create()
+        restored_profile = Profile.objects.create(owner=restored_owner)
+        restored_snapshot = ProfileSnapshot.objects.create(
+            profile=restored_profile, sequence=1, source_draft_id=uuid4(),
+            source_revision=revision, data=selected.data,
+        )
+        restored, created = open_draft_from_snapshot(
+            owner=restored_owner, profile_id=restored_profile.pk,
+            snapshot_id=restored_snapshot.pk,
+        )
+        self.assertTrue(created)
+        self.assertEqual(restored.section_texts["contact"], "Synthetic contact")
+        self.assertEqual(restored.desired_address, "my-")
+
+    def test_legacy_snapshot_rejects_new_contact_text_schema(self):
+        snapshot = synthetic_snapshot(profile=self.profile, content=self.content)
+        snapshot.data["schema_version"] = 3
+        snapshot.data["section_texts"] = {"contact": "Synthetic contact"}
+        snapshot.data["desired_address"] = None
+        snapshot.save(update_fields=["data"])
+        with self.assertRaises(ValidationError):
+            preview_profile_snapshot(
+                owner=self.owner, profile_id=self.profile.pk, snapshot_id=snapshot.pk
+            )
+
+    def test_contact_actions_snapshot_restore_and_private_projection(self):
+        revision = set_draft_contact_actions(
+            owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+            actions={"email": "synthetic@example.com"},
+        )
+        snapshot = capture_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, draft_id=self.draft.pk,
+            expected_revision=revision, operation_id=uuid4(),
+        )
+        self.assertEqual(snapshot.data["schema_version"], 5)
+        hidden = preview_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, snapshot_id=snapshot.pk
+        )
+        self.assertNotIn("synthetic@example.com", json.dumps(hidden))
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=self.draft.pk,
+            expected_revision=revision, sections=["contact"],
+        )
+        selected = capture_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, draft_id=self.draft.pk,
+            expected_revision=revision, operation_id=uuid4(),
+        )
+        preview = preview_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, snapshot_id=selected.pk
+        )
+        self.assertIn("mailto:synthetic@example.com", json.dumps(preview))
+        restored_owner = Account.objects.create()
+        restored_profile = Profile.objects.create(owner=restored_owner)
+        restored_snapshot = ProfileSnapshot.objects.create(
+            profile=restored_profile, sequence=1, source_draft_id=uuid4(),
+            source_revision=revision, data=selected.data,
+        )
+        restored, created = open_draft_from_snapshot(
+            owner=restored_owner, profile_id=restored_profile.pk,
+            snapshot_id=restored_snapshot.pk,
+        )
+        self.assertTrue(created)
+        self.assertEqual(restored.contact_actions, {"email": "synthetic@example.com"})
+
+    def test_international_contact_email_survives_snapshot_restore(self):
+        address = "\u03b4\u03bf\u03ba\u03b9\u03bc\u03ae@b\u00fccher.example"
+        revision = set_draft_contact_actions(
+            owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+            actions={"email": address},
+        )
+        revision = select_draft_sections(
+            owner=self.owner, draft_id=self.draft.pk,
+            expected_revision=revision, sections=["contact"],
+        )
+        snapshot = capture_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, draft_id=self.draft.pk,
+            expected_revision=revision, operation_id=uuid4(),
+        )
+        preview = preview_profile_snapshot(
+            owner=self.owner, profile_id=self.profile.pk, snapshot_id=snapshot.pk
+        )
+        self.assertEqual(preview["contact_actions"][0]["href"], f"mailto:{quote(address, safe='@')}")
+        restored_owner = Account.objects.create()
+        restored_profile = Profile.objects.create(owner=restored_owner)
+        restored_snapshot = ProfileSnapshot.objects.create(
+            profile=restored_profile, sequence=1, source_draft_id=uuid4(),
+            source_revision=revision, data=snapshot.data,
+        )
+        restored, created = open_draft_from_snapshot(
+            owner=restored_owner, profile_id=restored_profile.pk,
+            snapshot_id=restored_snapshot.pk,
+        )
+        self.assertTrue(created)
+        self.assertEqual(restored.contact_actions, {"email": address})
 
     def test_preview_preserves_selected_order_names_and_empty_sections(self):
         revision = select_draft_sections(

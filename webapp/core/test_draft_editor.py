@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from urllib.parse import quote
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
@@ -36,6 +37,7 @@ class DraftEditorTests(TestCase):
         self.assertIsNone(draft.template_slug)
         page = self.client.get(self.url)
         self.assertContains(page, "Your draft was saved.")
+        self.assertContains(page, 'role="group" aria-label="Draft preview mode"')
         self.assertIn("no-store", page.headers["Cache-Control"])
         self.assertEqual(page.headers["X-Robots-Tag"], "noindex, nofollow")
 
@@ -47,6 +49,108 @@ class DraftEditorTests(TestCase):
         draft.refresh_from_db()
         self.assertEqual(draft.content, updated)
         self.assertEqual(draft.revision, 1)
+
+    def test_general_preview_hides_retained_role_without_erasing_it(self):
+        content = {**self.content, "role_or_category": "Retained synthetic role"}
+        draft = create_draft(owner=self.owner, content=content, template_slug="general-simple")
+        self.assertNotContains(self.client.get(reverse("draft-preview")), "Retained synthetic role")
+        editor = self.client.get(self.url)
+        self.assertContains(editor, 'value="Retained synthetic role"')
+        self.assertContains(editor, "Shown only for professional and business profiles")
+
+        for category, template in (
+            ("professional", "professional-classic"),
+            ("business", "business-classic"),
+            ("general", "general-simple"),
+        ):
+            response = self.client.post(
+                self.url,
+                {
+                    "action": "save", "revision": draft.revision,
+                    "template_slug": template, **{**content, "profile_type": category},
+                },
+            )
+            self.assertRedirects(response, self.url)
+            draft.refresh_from_db()
+            self.assertEqual(draft.content["role_or_category"], "Retained synthetic role")
+            preview = self.client.get(reverse("draft-preview"))
+            if category == "general":
+                self.assertNotContains(preview, "Retained synthetic role")
+            else:
+                self.assertContains(preview, "Retained synthetic role")
+
+    def test_saved_preview_uses_an_escaped_title_initial(self):
+        draft = create_draft(owner=self.owner, content={**self.content, "title": "  \u00e9lodie"})
+        response = self.client.get(reverse("draft-preview"))
+        self.assertContains(response, '<div class="profile-avatar" aria-hidden="true">\u00c9</div>')
+        draft.content["title"] = "<example>"
+        draft.save(update_fields=["content"])
+        response = self.client.get(reverse("draft-preview"))
+        self.assertContains(response, '<div class="profile-avatar" aria-hidden="true">&lt;</div>')
+
+    def test_business_classic_style_is_available_in_live_and_saved_previews(self):
+        content = {**self.content, "profile_type": "business"}
+        create_draft(owner=self.owner, content=content, template_slug="business-classic")
+        editor = self.client.get(self.url)
+        business = next(
+            item for item in editor.context["live_preview_templates"]
+            if item["slug"] == "business-classic"
+        )
+        self.assertEqual(business["style"], "business-classic")
+        saved = self.client.get(reverse("draft-preview"))
+        self.assertContains(saved, '<article class="example business-classic"')
+        self.assertContains(saved, "This is not a published profile.")
+
+    def test_business_modern_style_is_available_in_live_and_saved_previews(self):
+        content = {**self.content, "profile_type": "business"}
+        create_draft(owner=self.owner, content=content, template_slug="business-modern")
+        editor = self.client.get(self.url)
+        business = next(
+            item for item in editor.context["live_preview_templates"]
+            if item["slug"] == "business-modern"
+        )
+        self.assertEqual(business["style"], "business-modern")
+        saved = self.client.get(reverse("draft-preview"))
+        self.assertContains(saved, '<article class="example business-modern"')
+        self.assertContains(saved, "This is not a published profile.")
+
+    def test_general_simple_style_is_available_in_live_and_saved_previews(self):
+        create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        editor = self.client.get(self.url)
+        general = next(
+            item for item in editor.context["live_preview_templates"]
+            if item["slug"] == "general-simple"
+        )
+        self.assertEqual(general["style"], "general-simple")
+        saved = self.client.get(reverse("draft-preview"))
+        self.assertContains(saved, '<article class="example general-simple"')
+        self.assertContains(saved, "This is not a published profile.")
+
+    def test_professional_classic_style_is_available_in_live_and_saved_previews(self):
+        content = {**self.content, "profile_type": "professional"}
+        create_draft(owner=self.owner, content=content, template_slug="professional-classic")
+        editor = self.client.get(self.url)
+        professional = next(
+            item for item in editor.context["live_preview_templates"]
+            if item["slug"] == "professional-classic"
+        )
+        self.assertEqual(professional["style"], "professional-classic")
+        saved = self.client.get(reverse("draft-preview"))
+        self.assertContains(saved, '<article class="example professional-classic"')
+        self.assertContains(saved, "This is not a published profile.")
+
+    def test_professional_modern_style_is_available_in_live_and_saved_previews(self):
+        content = {**self.content, "profile_type": "professional"}
+        create_draft(owner=self.owner, content=content, template_slug="professional-modern")
+        editor = self.client.get(self.url)
+        professional = next(
+            item for item in editor.context["live_preview_templates"]
+            if item["slug"] == "professional-modern"
+        )
+        self.assertEqual(professional["style"], "professional-modern")
+        saved = self.client.get(reverse("draft-preview"))
+        self.assertContains(saved, '<article class="example professional-modern"')
+        self.assertContains(saved, "This is not a published profile.")
 
     def test_desired_address_saves_without_reserving_and_omission_preserves_it(self):
         response = self.client.post(
@@ -351,7 +455,11 @@ class DraftEditorTests(TestCase):
         )
         self.assertContains(response, "Unsaved title")
         self.assertContains(response, "Choose no more than 5 sections.")
+        self.assertContains(response, 'id="draft-form-errors"')
+        self.assertContains(response, 'role="group" aria-labelledby="draft-form-errors-title"')
         self.assertContains(response, 'href="#id_sections_group"')
+        self.assertContains(response, 'id="id_sections_error"')
+        self.assertContains(response, 'aria-describedby="id_sections_helptext id_sections_error"')
         draft.refresh_from_db()
         self.assertEqual(draft.content, self.content)
         self.assertEqual(draft.section_order, [])
@@ -427,6 +535,261 @@ class DraftEditorTests(TestCase):
         self.assertContains(preview, "Introduction")
         self.assertContains(preview, "Saved introduction")
         self.assertNotContains(preview, "Hidden services text")
+
+    def test_contact_text_is_saved_and_only_shown_in_selected_section(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        details = {
+            "action": "save", "revision": 0, "sections_present": "1",
+            "sections": ["contact"], "section_details_present": "1",
+            "section_title_about": "About", "section_title_services": "Services",
+            "section_title_achievements": "Achievements", "section_title_gallery": "Gallery",
+            "section_title_contact": "Contact", "section_title_custom": "Custom text",
+            "section_text_about": "", "section_text_services": "",
+            "section_text_achievements": "", "section_text_contact": "Reach <example>",
+            **self.content,
+        }
+        self.assertRedirects(self.client.post(self.url, details), self.url)
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_texts["contact"], "Reach <example>")
+        preview = self.client.get(reverse("draft-preview"))
+        self.assertContains(preview, "Reach &lt;example&gt;")
+        self.assertNotContains(preview, "Reach <example>")
+        stale = self.client.post(
+            self.url, {**details, "section_text_contact": "Unsaved older contact"}
+        )
+        self.assertContains(stale, "Unsaved older contact", status_code=409)
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_texts["contact"], "Reach <example>")
+        self.assertRedirects(
+            self.client.post(
+                self.url,
+                {
+                    "action": "save", "revision": draft.revision,
+                    "sections_present": "1", **self.content,
+                },
+            ),
+            self.url,
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_texts["contact"], "Reach <example>")
+        self.assertNotContains(self.client.get(reverse("draft-preview")), "Reach &lt;example&gt;")
+
+    def test_older_editor_submission_preserves_contact_text(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        draft.section_texts = {"contact": "Retain contact text"}
+        draft.save(update_fields=["section_texts"])
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "revision": 0, "section_details_present": "1",
+                "section_title_about": "About", "section_title_services": "Services",
+                "section_title_achievements": "Achievements", "section_title_gallery": "Gallery",
+                "section_title_contact": "Contact", "section_title_custom": "Custom text",
+                "section_text_about": "", "section_text_services": "",
+                "section_text_achievements": "", **self.content,
+            },
+        )
+        self.assertRedirects(response, self.url)
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_texts["contact"], "Retain contact text")
+
+    def test_oversized_contact_text_preserves_saved_draft(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "revision": 0, "section_details_present": "1",
+                "section_title_about": "About", "section_title_services": "Services",
+                "section_title_achievements": "Achievements", "section_title_gallery": "Gallery",
+                "section_title_contact": "Contact", "section_title_custom": "Custom text",
+                "section_text_about": "", "section_text_services": "",
+                "section_text_achievements": "", "section_text_contact": "x" * 2001,
+                **{**self.content, "title": "Unsaved title"},
+            },
+        )
+        self.assertIn("section_text_contact", response.context["form"].errors)
+        self.assertContains(response, "Unsaved title")
+        draft.refresh_from_db()
+        self.assertEqual(draft.content, self.content)
+        self.assertEqual(draft.section_texts, {})
+        self.assertEqual(draft.revision, 0)
+
+    def test_contact_actions_are_saved_and_only_previewed_when_selected(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "revision": 0, "sections_present": "1",
+                "sections": ["contact"], "contact_actions_present": "1",
+                "contact_action_phone": "+91 123-456",
+                "contact_action_email": "synthetic@example.com",
+                "contact_action_website": "https://example.com/",
+                "contact_action_social": "https://example.net/profile",
+                **self.content,
+            },
+        )
+        self.assertRedirects(response, self.url)
+        draft.refresh_from_db()
+        self.assertEqual(draft.contact_actions["email"], "synthetic@example.com")
+        preview = self.client.get(reverse("draft-preview"))
+        self.assertEqual(preview.headers["Referrer-Policy"], "same-origin")
+        for href in (
+            "tel:+91123456", "mailto:synthetic@example.com",
+            "https://example.com/", "https://example.net/profile",
+        ):
+            self.assertContains(preview, f'href="{href}"')
+        stale = self.client.post(
+            self.url,
+            {
+                "action": "save", "revision": 0, "contact_actions_present": "1",
+                "contact_action_phone": "", "contact_action_email": "older@example.com",
+                "contact_action_website": "", "contact_action_social": "", **self.content,
+            },
+        )
+        self.assertContains(stale, "older@example.com", status_code=409)
+        draft.refresh_from_db()
+        self.assertEqual(draft.contact_actions["email"], "synthetic@example.com")
+        self.assertRedirects(
+            self.client.post(
+                self.url,
+                {
+                    "action": "save", "revision": draft.revision,
+                    "sections_present": "1", **self.content,
+                },
+            ),
+            self.url,
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.contact_actions["email"], "synthetic@example.com")
+        preview = self.client.get(reverse("draft-preview"))
+        self.assertNotContains(preview, "synthetic@example.com")
+        self.assertNotContains(preview, "example.net/profile")
+
+    def test_invalid_contact_actions_preserve_existing_draft(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        for field, value in (
+            ("contact_action_website", "javascript:alert(1)"),
+            ("contact_action_website", "https://@example.com/"),
+            ("contact_action_website", "https://example.com:99999/"),
+            ("contact_action_social", "https://user:pass@example.com/"),
+            ("contact_action_email", "invalid-email"),
+            ("contact_action_phone", "+1;123"),
+        ):
+            with self.subTest(field=field):
+                response = self.client.post(
+                    self.url,
+                    {
+                        "action": "save", "revision": 0, "contact_actions_present": "1",
+                        "contact_action_phone": "", "contact_action_email": "",
+                        "contact_action_website": "", "contact_action_social": "",
+                        field: value, **{**self.content, "title": "Unsaved title"},
+                    },
+                )
+                self.assertIn(field, response.context["form"].errors)
+                self.assertContains(response, f'id="id_{field}_error"')
+                self.assertContains(response, "Unsaved title")
+                draft.refresh_from_db()
+                self.assertEqual(draft.content, self.content)
+                self.assertEqual(draft.contact_actions, {})
+                self.assertEqual(draft.revision, 0)
+
+    def test_formatted_phone_number_is_a_usable_contact_action(self):
+        create_draft(owner=self.owner, content=self.content)
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "revision": 0, "sections_present": "1",
+                "sections": ["contact"], "contact_actions_present": "1",
+                "contact_action_phone": "(123) 456-7890", "contact_action_email": "",
+                "contact_action_website": "", "contact_action_social": "", **self.content,
+            },
+        )
+        self.assertRedirects(response, self.url)
+        self.assertContains(self.client.get(reverse("draft-preview")), 'href="tel:1234567890"')
+
+    def test_international_contact_email_is_saved_and_linked(self):
+        create_draft(owner=self.owner, content=self.content)
+        address = "\u03b4\u03bf\u03ba\u03b9\u03bc\u03ae@b\u00fccher.example"
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "revision": 0, "sections_present": "1",
+                "sections": ["contact"], "contact_actions_present": "1",
+                "contact_action_phone": "", "contact_action_email": address,
+                "contact_action_website": "", "contact_action_social": "", **self.content,
+            },
+        )
+        self.assertRedirects(response, self.url)
+        draft = Draft.objects.get(owner=self.owner)
+        self.assertEqual(draft.contact_actions["email"], address)
+        preview = self.client.get(reverse("draft-preview"))
+        self.assertContains(preview, f'href="mailto:{quote(address, safe="@")}"')
+
+    def test_previously_valid_contact_emails_remain_readable(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        for address in ("user@localhost", "user@[127.0.0.1]"):
+            with self.subTest(address=address):
+                draft.contact_actions = {"email": address}
+                draft.section_order = ["contact"]
+                draft.save(update_fields=["contact_actions", "section_order"])
+                self.assertEqual(self.client.get(self.url).status_code, 200)
+                preview = self.client.get(reverse("draft-preview"))
+                self.assertContains(preview, f'href="mailto:{quote(address, safe="@")}"')
+
+    def test_contact_action_write_failure_rolls_back_other_changes(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        with self.assertLogs("core.draft_views", level="ERROR"):
+            with patch("core.draft_editing.set_draft_contact_actions", side_effect=DatabaseError):
+                response = self.client.post(
+                    self.url,
+                    {
+                        "action": "save", "revision": 0, "contact_actions_present": "1",
+                        "contact_action_phone": "", "contact_action_website": "",
+                        "contact_action_social": "",
+                        "contact_action_email": "synthetic@example.com",
+                        **{**self.content, "title": "Unsaved title"},
+                    },
+                )
+        self.assertContains(response, "Unsaved title", status_code=503)
+        draft.refresh_from_db()
+        self.assertEqual(draft.content, self.content)
+        self.assertEqual(draft.contact_actions, {})
+        self.assertEqual(draft.revision, 0)
+
+    def test_incomplete_contact_action_submission_does_not_remove_existing_actions(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        draft.contact_actions = {"email": "synthetic@example.com"}
+        draft.save(update_fields=["contact_actions"])
+        response = self.client.post(
+            self.url,
+            {
+                "action": "save", "revision": 0, "contact_actions_present": "1",
+                "contact_action_website": "https://example.com/", **self.content,
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        draft.refresh_from_db()
+        self.assertEqual(draft.contact_actions, {"email": "synthetic@example.com"})
+        self.assertEqual(draft.revision, 0)
+
+    def test_invalid_stored_contact_actions_block_preview_and_report_autosave_error(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        draft.contact_actions = {"website": "javascript:alert(1)"}
+        draft.save(update_fields=["contact_actions"])
+        with self.assertLogs("core.draft_views", level="ERROR"):
+            preview = self.client.get(reverse("draft-preview"))
+            editor = self.client.get(self.url)
+            autosave = self.client.post(
+                self.url, {"action": "save", "autosave": "1", "revision": 0, **self.content}
+            )
+        self.assertContains(preview, "saved content is invalid", status_code=409)
+        self.assertNotContains(preview, 'href="javascript:', status_code=409)
+        self.assertContains(editor, "cannot be opened safely", status_code=409)
+        self.assertEqual(autosave.status_code, 409)
+        self.assertEqual(autosave.json()["status"], "invalid")
+        draft.refresh_from_db()
+        self.assertEqual(draft.contact_actions, {"website": "javascript:alert(1)"})
+        self.assertEqual(draft.revision, 0)
 
     def test_section_detail_validation_preserves_other_input(self):
         draft = create_draft(owner=self.owner, content=self.content)

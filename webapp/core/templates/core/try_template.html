@@ -7,7 +7,7 @@
 <p class="notice">This is a temporary preview, not a profile. Nothing is saved or published. Do not enter personal or sensitive information. An account will be required to create a profile.</p>
 <div id="preview-workspace">
   {% if preview %}
-  <div class="preview-controls" id="preview-controls" aria-label="Preview mode" hidden>
+  <div class="preview-controls" id="preview-controls" role="group" aria-label="Preview mode" hidden>
     <button id="show-edit" type="button" aria-controls="preview-edit" aria-pressed="true">Edit</button>
     <button id="show-preview" type="button" aria-controls="preview-result" aria-pressed="false">Preview</button>
   </div>
@@ -21,7 +21,7 @@
   <input type="hidden" name="sections_present" value="1">
   <input type="hidden" name="section_titles_present" value="1">
   {% if form.errors %}
-  <div id="preview-errors" class="form-errors" tabindex="-1" aria-labelledby="preview-errors-title">
+  <div id="preview-errors" class="form-errors" tabindex="-1" role="group" aria-labelledby="preview-errors-title">
     <h2 id="preview-errors-title">Correct the following before updating the preview</h2>
     <ul>
       {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
@@ -101,12 +101,17 @@
 <div id="preview-viewport" class="preview-viewport" data-preview-width="fit" role="region" aria-label="Scrollable profile preview" tabindex="0">
 <article class="example {{ profile_template.style }}" data-preset="{{ preview.appearance_preset }}" aria-label="Temporary preview">
   <header class="example-header">
-    <p class="badge">{{ profile_template.category }} example</p>
-    <h2 id="preview-title" class="preview-text">{{ preview.title|default:"Your title" }}</h2>
-    {% if profile_template.category != "General" %}
-    <p id="preview-role" class="preview-text" {% if not preview.role_or_category %}hidden{% endif %}>{{ preview.role_or_category }}</p>
-    {% endif %}
-    <p id="preview-description" class="preview-text">{{ preview.description|linebreaksbr }}</p>
+    <div class="profile-identity">
+      <div id="preview-avatar" class="profile-avatar" aria-hidden="true">{{ preview.title.strip|default:"Your title"|first|upper }}</div>
+      <div class="profile-copy">
+        <p class="badge">{{ profile_template.category }} example</p>
+        <h2 id="preview-title" class="preview-text">{{ preview.title|default:"Your title" }}</h2>
+        {% if profile_template.category != "General" %}
+        <p id="preview-role" class="preview-text" {% if not preview.role_or_category %}hidden{% endif %}>{{ preview.role_or_category }}</p>
+        {% endif %}
+        <p id="preview-description" class="preview-text">{{ preview.description|linebreaksbr }}</p>
+      </div>
+    </div>
   </header>
   <nav id="try-section-nav" aria-label="Example section navigation"
        data-max-sections="{{ max_sections }}"{% if not preview.sections %} hidden{% endif %}>
@@ -116,16 +121,21 @@
       {% endfor %}
     </ul>
   </nav>
-  {% for slug, label, section_text in preview_section_rows %}
-  <section id="try-section-{{ slug }}"{% if slug not in preview.sections %} hidden{% endif %}>
-    <h3>{{ label }}</h3>
-    {% if slug == "custom" or slug == "about" or slug == "services" or slug == "achievements" %}
-    <p id="preview-{{ slug }}-text" class="preview-text">{{ section_text|linebreaksbr }}</p>
-    {% else %}
-    <p>Your information can appear here.</p>
-    {% endif %}
-  </section>
-  {% endfor %}
+  <div id="try-section-cards" class="profile-sections">
+    {% for slug, label, section_text in preview_section_rows %}
+    <section id="try-section-{{ slug }}"{% if slug not in preview.sections %} hidden{% endif %}>
+      <h3>{{ label }}</h3>
+      {% if slug == "custom" or slug == "about" or slug == "services" or slug == "achievements" or slug == "contact" %}
+      <p id="preview-{{ slug }}-text" class="preview-text">{{ section_text|linebreaksbr }}</p>
+      {% else %}
+      <p>Your information can appear here.</p>
+      {% endif %}
+      {% if slug == "contact" %}
+      <ul data-contact-actions>{% for action in contact_links %}<li><a href="{{ action.href }}"{% if action.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ action.label }}</a></li>{% endfor %}</ul>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
 </article>
 </div>
 <section class="search-example" id="search-example" aria-label="Search result example"
@@ -155,6 +165,7 @@
   (() => {
     const form = document.getElementById("preview-form");
     const title = document.getElementById("preview-title");
+    const avatar = document.getElementById("preview-avatar");
     const role = document.getElementById("preview-role");
     const description = document.getElementById("preview-description");
     const editPanel = document.getElementById("preview-edit");
@@ -173,6 +184,7 @@
     const socialTitle = document.getElementById("social-preview-title");
     const socialDescription = document.getElementById("social-preview-description");
     const sectionNav = document.getElementById("try-section-nav");
+    const sectionCards = document.getElementById("try-section-cards");
     const sectionStatus = document.getElementById("editor-section-status");
     const sectionChoices = document.getElementById("editor-section-choices");
     const sectionInputs = Array.from(form.querySelectorAll('input[name="sections"]'));
@@ -181,16 +193,20 @@
     const mobile = window.matchMedia("(max-width: 700px)");
     let active = "edit";
 
+    {% include "core/contact_actions_preview.js.html" %}
+
     function updatePreview() {
       title.textContent = form.elements.title.value || "Your title";
+      avatar.textContent = (Array.from(form.elements.title.value.trim())[0] || "Y").toUpperCase();
       if (role) {
         role.textContent = form.elements.role_or_category.value;
         role.hidden = !form.elements.role_or_category.value;
       }
       description.textContent = form.elements.description.value;
-      for (const slug of ["about", "services", "achievements", "custom"]) {
+      for (const slug of ["about", "services", "achievements", "contact", "custom"]) {
         document.getElementById(`preview-${slug}-text`).textContent = form.elements[`${slug}_text`].value;
       }
+      renderContactActions(form, document.querySelector("#try-section-contact [data-contact-actions]"));
       example.dataset.preset = form.elements.appearance_preset.value;
       searchTitle.textContent = form.elements.use_custom_search_title.checked
         ? form.elements.search_title.value
@@ -251,7 +267,7 @@
         sectionNav.querySelector("ul").appendChild(
           sectionNav.querySelector(`[data-try-section-link="${slug}"]`)
         );
-        example.appendChild(document.getElementById(`try-section-${slug}`));
+        sectionCards.appendChild(document.getElementById(`try-section-${slug}`));
         row.querySelector('[data-move="up"]').disabled = index === 0;
         row.querySelector('[data-move="down"]').disabled = index === rows.length - 1;
       }

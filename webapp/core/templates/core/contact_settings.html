@@ -15,7 +15,7 @@
   {% endfor %}
 </ul>
 {% else %}
-<p>No profiles are available on this page.</p>
+<p class="empty-state">No profiles are available on this page.</p>
 {% endif %}
 {% if next_url %}<p><a href="{{ next_url }}">Older profiles</a></p>{% endif %}
 {% endblock %}

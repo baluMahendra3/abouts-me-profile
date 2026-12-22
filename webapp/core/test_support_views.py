@@ -13,6 +13,7 @@ from core.support_tickets import (
     create_ticket,
     create_verified_account_ticket,
     get_owned_ticket,
+    reopen_owned_ticket,
     set_owned_ticket_priority,
 )
 from identity.models import VerifiedEmail
@@ -92,6 +93,119 @@ class SupportTicketViewTests(TestCase):
         self.assertEqual(invalid.status_code, 400)
         self.ticket.refresh_from_db()
         self.assertEqual((self.ticket.priority, self.ticket.revision), ("high", 1))
+
+    def test_owner_can_reopen_a_resolved_test_ticket(self):
+        self.ticket.status = SupportTicket.Status.RESOLVED
+        self.ticket.save(update_fields=["status"])
+        reopen_url = reverse("support-ticket-reopen", args=[self.ticket.pk])
+        detail = self.client.get(self.detail_url)
+        self.assertContains(detail, reopen_url)
+        self.assertContains(detail, "Reopen this resolved test ticket")
+        response = self.client.post(reopen_url, {"revision": 0})
+        self.assertRedirects(response, self.detail_url)
+        self.assertEqual(response.headers["X-Robots-Tag"], "noindex, nofollow")
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.status, self.ticket.revision), ("open", 1))
+        event = TicketNotification.objects.get(ticket=self.ticket, kind="status_changed")
+        self.assertEqual((event.status, event.revision), ("open", 1))
+        self.assertNotContains(self.client.get(self.detail_url), "Reopen this resolved test ticket")
+
+    def test_reopen_rejects_unresolved_stale_and_invalid_requests(self):
+        reopen_url = reverse("support-ticket-reopen", args=[self.ticket.pk])
+        self.assertContains(self.client.post(reopen_url, {"revision": 0}), "not resolved", status_code=409)
+        self.ticket.status = SupportTicket.Status.RESOLVED
+        self.ticket.save(update_fields=["status"])
+        set_owned_ticket_priority(owner=self.owner, ticket_id=self.ticket.pk, expected_revision=0, priority="high")
+        self.assertContains(self.client.post(reopen_url, {"revision": 0}), "changed", status_code=409)
+        self.assertContains(self.client.post(reopen_url, {"revision": "invalid"}), "invalid", status_code=400)
+        self.assertEqual(self.client.get(reopen_url).status_code, 405)
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.status, self.ticket.revision), ("resolved", 1))
+        self.assertFalse(TicketNotification.objects.filter(ticket=self.ticket, kind="status_changed").exists())
+
+    def test_reopen_requires_owner_and_csrf(self):
+        self.ticket.status = SupportTicket.Status.RESOLVED
+        self.ticket.save(update_fields=["status"])
+        reopen_url = reverse("support-ticket-reopen", args=[self.ticket.pk])
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        self.assertEqual(client.post(reopen_url, {"revision": 0}).status_code, 403)
+        guest = SupportTicket.objects.create(
+            owner=None, operation_id=uuid4(), contact_email="guest@example.com",
+            category="Synthetic guest issue", description="Synthetic guest request",
+            status=SupportTicket.Status.RESOLVED,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("support-ticket-reopen", args=[guest.pk]), {"revision": 0}
+            ).status_code,
+            404,
+        )
+        other = get_user_model().objects.create_user(username="synthetic-reopen-other")
+        Account.objects.create(user=other)
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(reopen_url, {"revision": 0}).status_code, 404)
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.status, self.ticket.revision), ("resolved", 0))
+
+    def test_reopen_database_failure_reports_an_uncertain_outcome(self):
+        self.ticket.status = SupportTicket.Status.RESOLVED
+        self.ticket.save(update_fields=["status"])
+        reopen_url = reverse("support-ticket-reopen", args=[self.ticket.pk])
+        with self.assertLogs("core.support_views", level="ERROR"):
+            with patch("core.support_views.reopen_owned_ticket", side_effect=DatabaseError):
+                response = self.client.post(reopen_url, {"revision": 0})
+        self.assertContains(response, "could not be confirmed", status_code=503)
+        self.assertContains(response, self.detail_url, status_code=503)
+        self.assertNotContains(response, "Reopen this resolved test ticket", status_code=503)
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.status, self.ticket.revision), ("resolved", 0))
+
+    def test_reopen_lookup_failure_is_reported_without_ticket_details(self):
+        reopen_url = reverse("support-ticket-reopen", args=[self.ticket.pk])
+        for target in ("customer_account", "get_owned_ticket"):
+            with self.subTest(target=target), self.assertLogs("core.support_views", level="ERROR"):
+                with patch(f"core.support_views.{target}", side_effect=DatabaseError):
+                    response = self.client.post(reopen_url, {"revision": 0})
+                self.assertContains(response, "temporarily unavailable", status_code=503)
+                self.assertContains(response, 'id="support-reopen-error"', status_code=503)
+                self.assertNotContains(response, "Private synthetic details", status_code=503)
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.status, self.ticket.revision), ("open", 0))
+
+    def test_reopen_unavailable_page_does_not_require_user_lookup(self):
+        reopen_url = reverse("support-ticket-reopen", args=[self.ticket.pk])
+        with self.assertLogs("core.support_views", level="ERROR"):
+            with patch("core.support_views.customer_account", side_effect=DatabaseError):
+                with patch("django.contrib.auth.get_user", side_effect=DatabaseError):
+                    response = self.client.post(reopen_url, {"revision": 0})
+        self.assertContains(response, "temporarily unavailable", status_code=503)
+        self.assertContains(response, 'id="support-reopen-error"', status_code=503)
+
+    def test_unconfirmed_reopen_is_not_repeated_after_commit(self):
+        self.ticket.status = SupportTicket.Status.RESOLVED
+        self.ticket.save(update_fields=["status"])
+        reopen_url = reverse("support-ticket-reopen", args=[self.ticket.pk])
+
+        def commit_then_fail(**kwargs):
+            reopen_owned_ticket(**kwargs)
+            raise DatabaseError("synthetic")
+
+        with self.assertLogs("core.support_views", level="ERROR"):
+            with patch("core.support_views.reopen_owned_ticket", side_effect=commit_then_fail):
+                response = self.client.post(reopen_url, {"revision": 0})
+        self.assertContains(response, "could not be confirmed", status_code=503)
+        retry = self.client.post(reopen_url, {"revision": 0})
+        self.assertContains(retry, "changed", status_code=409)
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.status, self.ticket.revision), ("open", 1))
+        self.assertEqual(TicketNotification.objects.filter(ticket=self.ticket, kind="status_changed").count(), 1)
+
+    @override_settings(ABOUTS_CUSTOMER_SIGN_IN_ENABLED=False)
+    def test_reopen_is_disabled_with_customer_signin(self):
+        reopen_url = reverse("support-ticket-reopen", args=[self.ticket.pk])
+        self.assertEqual(self.client.post(reopen_url, {"revision": 0}).status_code, 404)
 
     def test_owner_can_view_recorded_ticket_history(self):
         response = self.client.post(self.detail_url, {"revision": 0, "priority": "high"})
@@ -206,6 +320,9 @@ class SupportTicketViewTests(TestCase):
 
     def test_create_and_retry_use_verified_email_and_one_ticket(self):
         form_page = self.client.get(self.create_url)
+        for field in ("profile_id", "contact_email", "priority"):
+            self.assertContains(form_page, f'aria-describedby="id_{field}_helptext"')
+            self.assertContains(form_page, f'id="id_{field}_helptext"')
         operation_id = form_page.context["form"].initial["operation_id"]
         data = {
             "operation_id": str(operation_id), "profile_id": str(self.profile.pk),
@@ -241,6 +358,9 @@ class SupportTicketViewTests(TestCase):
         }
         rejected = self.client.post(self.create_url, data)
         self.assertContains(rejected, "Enter a verified email from your account.")
+        self.assertContains(rejected, 'id="support-form-errors"')
+        self.assertContains(rejected, 'role="group" aria-labelledby="support-form-errors-title"')
+        self.assertContains(rejected, 'id="id_contact_email_error"')
         self.assertEqual(SupportTicket.objects.count(), 1)
         data["contact_email"] = second.address
         response = self.client.post(self.create_url, data)

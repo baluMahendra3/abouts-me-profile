@@ -2,6 +2,7 @@ import logging
 from uuid import uuid4
 
 from django import forms
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError
 from django.http import Http404, HttpResponseBadRequest
@@ -15,10 +16,12 @@ from core.models import SupportTicket, TicketNotification
 from core.support_tickets import (
     TicketConflict,
     TicketListCursor,
+    create_ticket,
     create_verified_account_ticket,
     get_owned_ticket,
     get_owned_ticket_snapshot,
     list_owned_tickets,
+    reopen_owned_ticket,
     set_owned_ticket_priority,
 )
 from core.web_pagination import next_page_url, read_page_cursor
@@ -85,6 +88,29 @@ class SupportPriorityForm(forms.Form):
     priority = forms.ChoiceField(choices=SupportTicket.Priority.choices)
 
 
+class SupportReopenForm(forms.Form):
+    revision = forms.IntegerField(min_value=0, max_value=(1 << 63) - 1)
+
+
+class GuestSupportTicketForm(SupportTicketForm):
+    profile_id = None
+    contact_email = forms.CharField(
+        max_length=254,
+        label="Synthetic contact email",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "inputmode": "email"}),
+        help_text="Use an address at example.com, example.org or example.net. No email is sent.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, owner=None, **kwargs)
+
+    def clean_contact_email(self):
+        normalized, _ = normalize_email(self.cleaned_data["contact_email"])
+        if normalized.rsplit("@", 1)[1] not in ("example.com", "example.org", "example.net"):
+            raise ValidationError("Use a synthetic address at example.com, example.org or example.net.")
+        return normalized
+
+
 def _owned_ticket(owner, ticket_id):
     try:
         return get_owned_ticket(owner=owner, ticket_id=ticket_id)
@@ -107,6 +133,52 @@ def _updates_after(query):
     if revision > (1 << 63) - 1:
         raise ValidationError("Invalid ticket history cursor.")
     return revision
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def guest_support_ticket_create(request):
+    if not settings.ABOUTS_GUEST_SUPPORT_TEST_ENABLED:
+        raise Http404("Guest support testing is not available.")
+    if request.method == "POST" and "profile_id" in request.POST:
+        return private_response(
+            HttpResponseBadRequest("Guest test tickets do not support profile references.")
+        )
+    form = GuestSupportTicketForm(
+        request.POST if request.method == "POST" else None,
+        initial={"operation_id": uuid4(), "priority": SupportTicket.Priority.NORMAL},
+    )
+    ticket_id = None
+    status = 200
+    if request.method == "POST" and form.is_valid():
+        try:
+            ticket = create_ticket(
+                owner=None, profile_id=None, operation_id=form.cleaned_data["operation_id"],
+                contact_email=form.cleaned_data["contact_email"],
+                category=form.cleaned_data["category"], description=form.cleaned_data["description"],
+                priority=form.cleaned_data["priority"],
+            )
+        except TicketConflict:
+            form.add_error(None, "The ticket could not be saved with these details.")
+            status = 409
+        except ValidationError:
+            form.add_error(None, "The ticket could not be validated. Check the details and try again.")
+            status = 400
+        except DatabaseError:
+            logger.error("Guest test ticket save failed due to a database error.")
+            form.add_error(
+                None,
+                "The save could not be confirmed. Retry with the same details to avoid duplicates.",
+            )
+            status = 503
+        else:
+            ticket_id = ticket.pk
+    return private_response(
+        render(
+            request, "core/guest_support_ticket_create.html",
+            {"form": form, "ticket_id": ticket_id}, status=status,
+        )
+    )
 
 
 @never_cache
@@ -269,7 +341,50 @@ def support_ticket_detail(request, ticket_id):
                 "update_rows": update_rows,
                 "updates_after": after,
                 "updates_next_url": updates_next_url,
+                "can_reopen": not outcome_uncertain and ticket.status == SupportTicket.Status.RESOLVED,
             },
             status=status,
+        )
+    )
+
+
+@never_cache
+@require_http_methods(["POST"])
+def support_ticket_reopen(request, ticket_id):
+    try:
+        owner = customer_account(request)
+        if owner is None:
+            return redirect("sign-in")
+        _owned_ticket(owner, ticket_id)
+    except DatabaseError:
+        logger.error("Support ticket reopen lookup failed due to a database error.")
+        return private_response(
+            render(
+                request, "core/support_service_unavailable.html", {},
+                status=503,
+            )
+        )
+    form = SupportReopenForm(request.POST)
+    if not form.is_valid():
+        message = "The ticket revision is invalid. Open its latest state before trying again."
+        status = 400
+    else:
+        try:
+            reopen_owned_ticket(
+                owner=owner, ticket_id=ticket_id, expected_revision=form.cleaned_data["revision"]
+            )
+        except TicketConflict:
+            message = "This ticket changed or is not resolved. Open its latest state before trying again."
+            status = 409
+        except DatabaseError:
+            logger.error("Support ticket reopen failed due to a database error.")
+            message = "The update could not be confirmed. Open the latest ticket to check its state."
+            status = 503
+        else:
+            return private_response(redirect("support-ticket-detail", ticket_id=ticket_id))
+    return private_response(
+        render(
+            request, "core/support_ticket_reopen_error.html",
+            {"ticket_id": ticket_id, "message": message}, status=status,
         )
     )

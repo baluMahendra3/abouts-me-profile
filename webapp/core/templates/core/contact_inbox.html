@@ -19,7 +19,7 @@
   {% endfor %}
 </ul>
 {% else %}
-<p>No contact requests are available on this page.</p>
+<p class="empty-state">No contact requests are available on this page.</p>
 {% endif %}
 {% if next_url %}<p><a href="{{ next_url }}">Older requests</a></p>{% endif %}
 {% endblock %}

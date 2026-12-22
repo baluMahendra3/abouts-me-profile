@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
@@ -31,6 +32,22 @@ def _validated_name(name: str) -> str:
 def address_is_available(name: str) -> bool:
     """Return a point-in-time check, not a reservation or publication."""
     return not ProfileAddress.objects.filter(name=_validated_name(name)).exists()
+
+
+def draft_address_reservation_status(
+    *, name: str, owner: Account, profile_id: UUID | None
+) -> Literal["unreserved", "target_profile", "reserved"]:
+    """Classify a reservation without revealing another profile's ownership."""
+    reservation = (
+        ProfileAddress.objects.filter(name=_validated_name(name))
+        .values_list("profile_id", "profile__owner_id")
+        .first()
+    )
+    if reservation is None:
+        return "unreserved"
+    if profile_id is not None and reservation == (profile_id, owner.pk):
+        return "target_profile"
+    return "reserved"
 
 
 def _locked_profile(*, owner: Account, profile_id: UUID) -> Profile:

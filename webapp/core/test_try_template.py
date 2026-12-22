@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
 
@@ -25,8 +27,54 @@ class TryTemplateTests(SimpleTestCase):
     def test_editor_defaults_to_the_existing_custom_section(self):
         response = self.client.get(reverse("try-template", args=["general-simple"]))
         self.assertEqual(response.context["preview"]["sections"], ["custom"])
+        self.assertContains(response, '<article class="example general-simple"')
         self.assertContains(response, 'id="try-section-custom"')
         self.assertContains(response, 'id="preview-custom-text"')
+        self.assertContains(response, 'role="group" aria-label="Preview mode"')
+
+    def test_business_classic_style_tracks_temporary_template_switching(self):
+        url = reverse("try-template", args=["business-classic"])
+        response = self.client.get(url)
+        self.assertContains(response, '<article class="example business-classic"')
+        switched = self.client.post(
+            url,
+            {"action": "switch", "target_template": "business-modern", "title": "Synthetic"},
+        )
+        self.assertContains(switched, '<article class="example business-modern"')
+        self.assertContains(switched, "Synthetic")
+
+    def test_business_modern_style_tracks_temporary_template_switching(self):
+        url = reverse("try-template", args=["business-modern"])
+        response = self.client.get(url)
+        self.assertContains(response, '<article class="example business-modern"')
+        switched = self.client.post(
+            url,
+            {"action": "switch", "target_template": "business-classic", "title": "Synthetic"},
+        )
+        self.assertContains(switched, '<article class="example business-classic"')
+        self.assertContains(switched, "Synthetic")
+
+    def test_professional_classic_style_tracks_temporary_template_switching(self):
+        url = reverse("try-template", args=["professional-classic"])
+        response = self.client.get(url)
+        self.assertContains(response, '<article class="example professional-classic"')
+        switched = self.client.post(
+            url,
+            {"action": "switch", "target_template": "professional-modern", "title": "Synthetic"},
+        )
+        self.assertContains(switched, '<article class="example professional-modern"')
+        self.assertContains(switched, "Synthetic")
+
+    def test_professional_modern_style_tracks_temporary_template_switching(self):
+        url = reverse("try-template", args=["professional-modern"])
+        response = self.client.get(url)
+        self.assertContains(response, '<article class="example professional-modern"')
+        switched = self.client.post(
+            url,
+            {"action": "switch", "target_template": "professional-classic", "title": "Synthetic"},
+        )
+        self.assertContains(switched, '<article class="example professional-classic"')
+        self.assertContains(switched, "Synthetic")
 
     def test_editor_accepts_section_selection_from_example(self):
         response = self.client.get(
@@ -115,8 +163,63 @@ class TryTemplateTests(SimpleTestCase):
         )
         self.assertIn("about_text", response.context["form"].errors)
         self.assertContains(response, 'href="#id_about_text"')
+        self.assertContains(response, 'role="group" aria-labelledby="preview-errors-title"')
         self.assertContains(response, "Keep this")
         self.assertNotContains(response, 'aria-label="Temporary preview"')
+
+    def test_temporary_contact_text_is_escaped_in_the_example(self):
+        response = self.client.post(
+            reverse("try-template", args=["general-simple"]),
+            {
+                "title": "Synthetic", "sections_present": "1", "sections": ["contact"],
+                "contact_text": "Reach <example>",
+            },
+        )
+        self.assertContains(response, "Reach &lt;example&gt;")
+        self.assertNotContains(response, "Reach <example>")
+        self.assertContains(response, 'id="preview-contact-text"')
+
+    def test_temporary_contact_actions_appear_only_when_contact_is_selected(self):
+        url = reverse("try-template", args=["general-simple"])
+        data = {
+            "title": "Synthetic", "sections_present": "1", "sections": ["contact"],
+            "contact_action_phone": "+91 123-456",
+            "contact_action_email": "synthetic@example.com",
+            "contact_action_website": "example.com",
+            "contact_action_social": "https://example.net/profile",
+        }
+        response = self.client.post(url, data)
+        for href in (
+            "tel:+91123456", "mailto:synthetic@example.com",
+            "https://example.com", "https://example.net/profile",
+        ):
+            self.assertContains(response, f'href="{href}"')
+        hidden = self.client.post(url, {**data, "sections": ["about"]})
+        self.assertNotContains(hidden, 'href="mailto:synthetic@example.com"')
+        self.assertNotContains(hidden, 'href="https://example.net/profile"')
+
+    def test_temporary_example_rejects_unsafe_contact_url(self):
+        response = self.client.post(
+            reverse("try-template", args=["general-simple"]),
+            {
+                "title": "Synthetic", "contact_action_website": "javascript:alert(1)",
+                "contact_action_email": "synthetic@example.com",
+            },
+        )
+        self.assertIn("contact_action_website", response.context["form"].errors)
+        self.assertContains(response, "synthetic@example.com")
+        self.assertNotContains(response, 'href="javascript:')
+
+    def test_temporary_example_supports_international_contact_email(self):
+        address = "\u03b4\u03bf\u03ba\u03b9\u03bc\u03ae@b\u00fccher.example"
+        response = self.client.post(
+            reverse("try-template", args=["general-simple"]),
+            {
+                "title": "Synthetic", "sections_present": "1", "sections": ["contact"],
+                "contact_action_email": address,
+            },
+        )
+        self.assertContains(response, f'href="mailto:{quote(address, safe="@")}"')
 
     def test_editor_preserves_custom_section_names_when_switching(self):
         response = self.client.post(
@@ -229,6 +332,16 @@ class TryTemplateTests(SimpleTestCase):
         self.assertIn("no-store", response.headers["Cache-Control"])
         self.assertEqual(response.headers["X-Robots-Tag"], "noindex, nofollow")
         self.assertNotContains(self.client.get(url), "Sample text")
+
+    def test_temporary_avatar_uses_an_escaped_title_initial(self):
+        url = reverse("try-template", args=["general-simple"])
+        for title, initial in (("  \u00e9lodie", "\u00c9"), ("<example>", "&lt;"), ("", "Y")):
+            with self.subTest(title=title):
+                response = self.client.post(url, {"title": title})
+                self.assertContains(
+                    response,
+                    f'<div id="preview-avatar" class="profile-avatar" aria-hidden="true">{initial}</div>',
+                )
 
     def test_preview_width_controls_preserve_choice_when_switching(self):
         response = self.client.post(

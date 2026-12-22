@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Test ticket service unavailable - abouts.me</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 2rem 1rem; color: #1b1b25; background: #f8f8fb; font: 1rem/1.6 system-ui, sans-serif; }
+    main { max-width: 40rem; margin: 8vh auto; padding: clamp(1.5rem, 5vw, 3rem); border: 1px solid #dedee7; border-radius: 1.2rem; background: white; box-shadow: 0 16px 42px rgba(32,29,65,.07); }
+    .brand { display: inline-block; padding: .35rem .7rem; border-radius: .6rem; background: #eeecfb; color: #443589; font-weight: 800; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; letter-spacing: -.04em; }
+    a { color: #4936b5; text-underline-offset: .18em; }
+    a:focus-visible, main:focus-visible { outline: 3px solid #9a5300; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main id="support-reopen-error" tabindex="-1">
+    <span class="brand">abouts.me</span>
+    <h1>Test ticket service unavailable</h1>
+    <p>Test ticket service is temporarily unavailable. Try again later.</p>
+    <p><a href="{% url 'index' %}">Return to home</a></p>
+  </main>
+  <script>document.getElementById("support-reopen-error").focus();</script>
+</body>
+</html>

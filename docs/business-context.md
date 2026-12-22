@@ -115,6 +115,85 @@ These are draft requirements from the owner, not evidence that the features have
 - Offer preset font-and-color combinations.
 - Use these initial fixed text limits, counting spaces: 100 characters for title or name, 100 for role or business category, 500 for the required description, and 2,000 per custom text section.
 
+#### Template identities and visual direction
+
+The five current Economy **examples** are identified in the
+[template catalog](../webapp/core/catalog.py). Their names and categories are:
+
+| Template | Identifier | Category | Current style |
+| --- | --- | --- | --- |
+| Professional Classic | `professional-classic` | Professional | `professional-classic` |
+| Professional Modern | `professional-modern` | Professional | `professional-modern` |
+| Business Classic | `business-classic` | Business | `business-classic` |
+| Business Modern | `business-modern` | Business | `business-modern` |
+| General Simple | `general-simple` | General | `general-simple` |
+
+On 22 December 2026 the owner requested a cohesive, responsive look across the
+implemented application, taking broad inspiration from the
+[profile-page reference](https://dribbble.com/shots/25084587-Profile-Page):
+clean typography, light surfaces, restrained dark text, soft color, rounded
+cards and prominent profile identity. Adapt layouts to each screen rather than
+copying the reference exactly. Profile examples use a cover, a decorative title
+initial, section navigation and cards; the initial is not an uploaded photo.
+
+The owner also chose **Professional Classic** for a distinct default design
+inspired by the colors and card-based format of the
+[HR platform reference](https://dribbble.com/shots/25570979-HR-Platform-Web-Design-App-Ronas-IT-Software-Develpment).
+Its current design uses charcoal surfaces, light text, pale-blue accents and
+profile section cards. It remains a general professional profile, not an HR
+dashboard. Do not copy the reference photo or imply that salaries, work
+tracking, calendars or other reference-only features are implemented.
+
+The owner chose **Professional Modern**, the second example, for a distinct
+default design inspired by the colors and general format of the
+[digital agency reference](https://dribbble.com/shots/24986395-Digital-Agency-Landing-page-Design).
+Its current design uses cream surfaces, golden-yellow accents, dark text and
+bold profile headings. It remains suitable for any professional, not only
+agencies. Do not copy the reference photo or imply that client counts and other
+reference-only features are implemented.
+
+The owner separately chose **Business Classic**, the third example, for a
+distinct default design inspired by the colors and general format of the
+[business landing-page reference](https://dribbble.com/shots/25966543-Logistics-Company-Web-Design-Landing-Page).
+Its current design uses a navy/blue hero, light text, amber accents and
+business section cards. It remains suitable for any business, not just
+logistics. The other four examples must not inherit this design unintentionally.
+Use original or appropriately licensed assets; the reference images and
+artwork are not included.
+
+The owner chose **Business Modern**, the fourth example, for a distinct default
+design inspired by the colors and general format of the
+[e-commerce reference](https://dribbble.com/shots/25674472-E-commerce-Website).
+Its current design uses blush and lilac surfaces, soft blue accents, dark text
+and clean section cards. It remains suitable for any business, not just
+healthcare or retail. Do not copy reference product images or imply that
+product listings, shopping carts, checkout or medical claims are implemented.
+
+The owner chose **General Simple** for a distinct default design inspired by
+the colors and general format of the
+[streaming-platform reference](https://dribbble.com/shots/26041559-Movie-Streaming-Platform-Web-App).
+Its current design uses dark charcoal and teal surfaces, light text, warm
+gold accents and section cards. It remains suitable for any topic, not just
+movies. Do not copy reference film imagery or imply that playback, streaming,
+movie catalogs, ratings or other reference-only features are implemented.
+
+For template work, maintain the selected design consistently in the catalog
+thumbnail, public example, temporary preview, live draft preview and saved
+draft preview. The existing Forest and Warm presets intentionally override
+template-default colors. Preserve compatible content, selected sections, their
+order and the no-JavaScript fallback when changing templates; retain responsive
+layout, keyboard access, readable contrast and clear errors.
+See the shared [styles](../webapp/core/templates/core/base.html), the
+[preview templates](../webapp/core/templates/core/) and the
+[application README](../webapp/README.md) for current implementation details.
+
+These are development examples, not completed published-profile templates.
+Public profile creation and publication are unavailable; the saved-draft editor
+is a gated development feature. Do not imply that reference-only features such
+as uploaded photos, portfolio projects, follower counts, shipment tracking or
+quotes are implemented. Their availability and release scope require separate
+work and verification.
+
 ### Profile contact form
 
 - Include an optional owner-controlled contact form at launch. Visitors provide a name, email, and message; explain how their information will be used before submission.

@@ -47,6 +47,24 @@ class FoundationTests(SimpleTestCase):
         response = self.client.get(reverse("index"))
         self.assertContains(response, reverse("template-catalog"))
 
+    def test_classic_examples_have_distinct_styles(self):
+        business = self.client.get(reverse("template-preview", args=["business-classic"]))
+        professional = self.client.get(reverse("template-preview", args=["professional-classic"]))
+        self.assertContains(business, '<article class="example business-classic"')
+        self.assertContains(professional, '<article class="example professional-classic"')
+        self.assertContains(business, "Example only: this is not a published profile.")
+
+    def test_professional_modern_has_its_own_example_style(self):
+        professional = self.client.get(reverse("template-preview", args=["professional-modern"]))
+        business = self.client.get(reverse("template-preview", args=["business-modern"]))
+        self.assertContains(professional, '<article class="example professional-modern"')
+        self.assertContains(business, '<article class="example business-modern"')
+
+    def test_general_simple_has_its_own_example_style(self):
+        response = self.client.get(reverse("template-preview", args=["general-simple"]))
+        self.assertContains(response, '<article class="example general-simple"')
+        self.assertContains(response, "Example only: this is not a published profile.")
+
     def test_shared_navigation_and_skip_link_are_available_on_public_pages(self):
         for url in (
             reverse("index"),

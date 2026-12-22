@@ -29,6 +29,7 @@ from core.drafts import (
     rename_draft_section,
     save_draft,
     set_draft_appearance,
+    set_draft_contact_actions,
     set_draft_desired_address,
     set_draft_section_text,
     select_draft_sections,
@@ -296,6 +297,21 @@ class DraftStorageTests(TestCase):
                 )
         draft.refresh_from_db()
         self.assertEqual(draft.section_texts, {"about": "a" * 2000})
+        self.assertEqual(draft.revision, revision)
+
+    def test_contact_text_limit_is_enforced_without_losing_saved_text(self):
+        draft = create_draft(owner=self.owner, content=self.content)
+        revision = set_draft_section_text(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0,
+            section="contact", text="x" * 2000,
+        )
+        with self.assertRaises(ValidationError):
+            set_draft_section_text(
+                owner=self.owner, draft_id=draft.pk, expected_revision=revision,
+                section="contact", text="x" * 2001,
+            )
+        draft.refresh_from_db()
+        self.assertEqual(draft.section_texts["contact"], "x" * 2000)
         self.assertEqual(draft.revision, revision)
 
     def test_invalid_stored_section_text_blocks_content_validation(self):
@@ -894,6 +910,26 @@ class DraftConcurrencyTests(TransactionTestCase):
         self.assertIn(
             (self.draft.content["title"], self.draft.desired_address),
             (("Updated", None), ("Synthetic example", "my-name")),
+        )
+        self.assertEqual(self.draft.content["custom_text"], "Preserve this")
+
+    def test_content_and_contact_action_changes_do_not_overwrite_each_other(self):
+        results = self.run_competing_writes(
+            lambda: save_draft(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                content={**self.content, "title": "Updated"},
+            ),
+            lambda: set_draft_contact_actions(
+                owner=self.owner, draft_id=self.draft.pk, expected_revision=0,
+                actions={"email": "synthetic@example.com"},
+            ),
+        )
+        self.assertCountEqual([status for status, _ in results], ["success", "conflict"])
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.revision, 1)
+        self.assertIn(
+            (self.draft.content["title"], self.draft.contact_actions),
+            (("Updated", {}), ("Synthetic example", {"email": "synthetic@example.com"})),
         )
         self.assertEqual(self.draft.content["custom_text"], "Preserve this")
 

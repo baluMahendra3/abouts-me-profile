@@ -3,10 +3,27 @@
 {% block content %}
 <h1>Your account</h1>
 <p>You are signed in. The draft editor is for development testing only.</p>
-<p><a href="{% url 'draft-editor' %}">Open or start a draft</a></p>
-<p><a href="{% url 'contact-inbox' %}">Contact inbox</a></p>
-<p><a href="{% url 'support-ticket-list' %}">Support tickets</a></p>
-<form method="post" action="{% url 'sign-out' %}">
+<ul class="cards">
+  <li class="card account-card">
+    <span class="badge">YOUR SPACE</span>
+    <h2>Draft studio</h2>
+    <p>Work on a private development draft and see its preview.</p>
+    <a href="{% url 'draft-editor' %}">Open or start a draft</a>
+  </li>
+  <li class="card account-card">
+    <span class="badge">MESSAGES</span>
+    <h2>Contact inbox</h2>
+    <p>Review test contact requests. Public contact forms are not available yet.</p>
+    <a href="{% url 'contact-inbox' %}">Contact inbox</a>
+  </li>
+  <li class="card account-card">
+    <span class="badge">SUPPORT</span>
+    <h2>Support tickets</h2>
+    <p>View test tickets. They are not sent to a support team.</p>
+    <a href="{% url 'support-ticket-list' %}">Support tickets</a>
+  </li>
+</ul>
+<form class="action-form" method="post" action="{% url 'sign-out' %}">
   {% csrf_token %}
   <button type="submit">Sign out</button>
 </form>

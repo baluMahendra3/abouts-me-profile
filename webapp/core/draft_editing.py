@@ -5,9 +5,15 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from core.address import normalize_draft_address
-from core.catalog import ECONOMY_SECTIONS, ECONOMY_TEXT_SECTION_SLUGS
+from core.catalog import (
+    ECONOMY_SECTIONS,
+    ECONOMY_TEXT_SECTION_SLUGS,
+    LEGACY_ECONOMY_TEXT_SECTION_SLUGS,
+)
+from core.contact_actions import validate_contact_actions
 from core.drafts import (
     DraftWriteConflict,
+    draft_contact_actions,
     draft_section_texts,
     draft_sections,
     open_or_create_draft,
@@ -15,6 +21,7 @@ from core.drafts import (
     save_draft_with_template,
     select_draft_sections,
     set_draft_appearance,
+    set_draft_contact_actions,
     set_draft_desired_address,
     set_draft_search_metadata,
     set_draft_section_text,
@@ -45,6 +52,7 @@ class DraftEdits:
     section_texts: dict[str, str] | None
     presentation: DraftPresentation | None
     address: DraftAddress | None = None
+    contact_actions: dict[str, str] | None = None
 
 
 def _ordered_sections(
@@ -75,7 +83,8 @@ def _apply_edits(*, owner: Account, draft: Draft, revision: int, edits: DraftEdi
             edits.section_titles is None
             or edits.section_texts is None
             or set(edits.section_titles) != {slug for slug, _ in ECONOMY_SECTIONS}
-            or set(edits.section_texts) != ECONOMY_TEXT_SECTION_SLUGS
+            or not LEGACY_ECONOMY_TEXT_SECTION_SLUGS <= set(edits.section_texts)
+            or not set(edits.section_texts) <= ECONOMY_TEXT_SECTION_SLUGS
         ):
             raise ValidationError("Section details are incomplete.")
         draft_sections(draft)
@@ -87,7 +96,7 @@ def _apply_edits(*, owner: Account, draft: Draft, revision: int, edits: DraftEdi
                     owner=owner, draft_id=draft.pk, expected_revision=revision,
                     section=slug, title=title,
                 )
-            if slug in ECONOMY_TEXT_SECTION_SLUGS:
+            if slug in edits.section_texts:
                 text = edits.section_texts[slug]
                 if text != texts.get(slug, ""):
                     revision = set_draft_section_text(
@@ -114,6 +123,12 @@ def _apply_edits(*, owner: Account, draft: Draft, revision: int, edits: DraftEdi
         if desired != draft.desired_address:
             revision = set_draft_desired_address(
                 owner=owner, draft_id=draft.pk, expected_revision=revision, name=desired,
+            )
+    if edits.contact_actions is not None:
+        actions = validate_contact_actions(edits.contact_actions)
+        if actions != draft_contact_actions(draft):
+            revision = set_draft_contact_actions(
+                owner=owner, draft_id=draft.pk, expected_revision=revision, actions=actions,
             )
     return revision
 

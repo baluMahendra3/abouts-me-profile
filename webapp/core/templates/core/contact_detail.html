@@ -19,8 +19,10 @@
   <dt>Profile reference</dt><dd class="preview-text">{{ contact.profile_id }}</dd>
   <dt>Status</dt><dd>{% if contact.is_read %}Read{% else %}Unread{% endif %}</dd>
 </dl>
-<h2>Message</h2>
-<p class="preview-text">{{ contact.message|linebreaksbr }}</p>
+<section aria-labelledby="contact-message-title">
+  <h2 id="contact-message-title">Message</h2>
+  <p class="preview-text">{{ contact.message|linebreaksbr }}</p>
+</section>
 {% if not outcome_uncertain %}
 <form method="post">
   {% csrf_token %}

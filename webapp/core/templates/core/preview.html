@@ -17,10 +17,15 @@
 </fieldset>
 <article class="example {{ profile_template.style }}" aria-label="Example profile">
   <header class="example-header">
-    <p class="badge">{{ profile_template.category }} example</p>
-    <h2>{{ profile_template.example_title }}</h2>
-    {% if profile_template.example_subtitle %}<p>{{ profile_template.example_subtitle }}</p>{% endif %}
-    <p>{{ profile_template.example_description }}</p>
+    <div class="profile-identity">
+      <div class="profile-avatar" aria-hidden="true">{{ profile_template.example_title.strip|default:"Your title"|first|upper }}</div>
+      <div class="profile-copy">
+        <p class="badge">{{ profile_template.category }} example</p>
+        <h2>{{ profile_template.example_title }}</h2>
+        {% if profile_template.example_subtitle %}<p>{{ profile_template.example_subtitle }}</p>{% endif %}
+        <p>{{ profile_template.example_description }}</p>
+      </div>
+    </div>
   </header>
   <nav id="example-section-nav" aria-label="Example profile sections">
     <ul>
@@ -29,9 +34,11 @@
       {% endfor %}
     </ul>
   </nav>
-  {% for slug, label in sections %}
-  <section id="{{ slug }}"{% if slug == "custom" %} hidden{% endif %}><h3>{{ label }}</h3><p>Your information can appear here.</p></section>
-  {% endfor %}
+  <div class="profile-sections">
+    {% for slug, label in sections %}
+    <section id="{{ slug }}"{% if slug == "custom" %} hidden{% endif %}><h3>{{ label }}</h3><p>Your information can appear here.</p></section>
+    {% endfor %}
+  </div>
 </article>
 <script>
   (() => {

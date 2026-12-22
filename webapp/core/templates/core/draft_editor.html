@@ -9,17 +9,20 @@
 <noscript><p>Autosave is unavailable without JavaScript. Use Save draft.</p></noscript>
 <p id="draft-save-state" role="status" aria-live="polite">No unsaved changes.</p>
 <div id="draft-save-errors" class="form-errors" role="alert" hidden></div>
-<p><button id="draft-save-retry" type="button" hidden>Retry saving</button></p>
-<p><a href="{% url 'draft-editor' %}" target="_blank" rel="noopener">Open your saved draft in a new tab</a></p>
+<button id="draft-save-retry" type="button" hidden>Retry saving</button>
 {% else %}
 <p>Save manually to create your draft. Choose a template matching its category.</p>
 {% endif %}
 <p>Publication is not available here yet.</p>
+<div class="draft-actions">
+{% if editing %}<p><a href="{% url 'draft-editor' %}" target="_blank" rel="noopener">Open your saved draft in a new tab</a></p>{% endif %}
 {% if draft_exists %}<p><a href="{% url 'draft-preview' %}" target="_blank" rel="noopener">Preview your last saved draft in a new tab</a></p>{% endif %}
+{% if draft_exists %}<p><a href="{% url 'draft-review' %}" target="_blank" rel="noopener">Review your last saved draft in a new tab</a></p>{% endif %}
+</div>
 {% if saved %}<p id="draft-saved-notice" role="status">Your draft was saved.</p>{% endif %}
 {% if form.errors %}
-<div class="form-errors" role="alert">
-  <h2>Your draft was not saved</h2>
+<div id="draft-form-errors" class="form-errors" tabindex="-1" role="group" aria-labelledby="draft-form-errors-title">
+  <h2 id="draft-form-errors-title">Your draft was not saved</h2>
   {{ form.non_field_errors }}
   {% for field in form %}
     {% if field.errors %}
@@ -27,13 +30,14 @@
     {% endif %}
   {% endfor %}
 </div>
+<script>document.getElementById("draft-form-errors").focus();</script>
 {% endif %}
 {% if draft_exists and form.errors %}
 <p><a href="{% url 'draft-editor' %}" target="_blank" rel="noopener">Open your existing draft in a new tab</a></p>
 {% endif %}
 <noscript><p>Live preview requires JavaScript. You can still save the draft and open its saved preview.</p></noscript>
 <div id="draft-preview-workspace">
-<div id="draft-preview-controls" class="preview-controls" aria-label="Draft preview mode" hidden>
+<div id="draft-preview-controls" class="preview-controls" role="group" aria-label="Draft preview mode" hidden>
   <button id="draft-show-edit" type="button" aria-controls="draft-edit-panel" aria-pressed="true">Edit</button>
   <button id="draft-show-preview" type="button" aria-controls="draft-live-preview" aria-pressed="false">Preview</button>
 </div>
@@ -47,10 +51,12 @@
   <input type="hidden" name="section_details_present" value="1">
   <input type="hidden" name="presentation_present" value="1">
   <input type="hidden" name="address_present" value="1">
+  <input type="hidden" name="contact_actions_present" value="1">
   {% for field in form.visible_fields %}
     {% if field.name == "sections" %}
-    <fieldset id="id_sections_group" tabindex="-1" aria-describedby="{{ field.auto_id }}_helptext">
+    <fieldset id="id_sections_group" tabindex="-1" aria-describedby="{{ field.auto_id }}_helptext{% if field.errors %} {{ field.auto_id }}_error{% endif %}">
       <legend>{{ field.label }}</legend>
+      {% if field.errors %}{{ field.errors }}{% endif %}
       {{ field }}
       <small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>
     </fieldset>
@@ -60,6 +66,7 @@
       {{ field }}<br>
       <small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>
     </p>
+    {% if field.errors %}{{ field.errors }}{% endif %}
     {% if address_availability_enabled %}
     <p id="draft-address-live-status" role="status" aria-live="polite"></p>
     {% else %}
@@ -72,6 +79,7 @@
       {{ field }}
       {% if field.help_text %}<br><small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
     </p>
+    {% if field.errors %}{{ field.errors }}{% endif %}
     {% endif %}
   {% endfor %}
   <button type="submit" name="action" value="{% if editing %}save{% else %}create{% endif %}">Save draft</button>
@@ -91,17 +99,23 @@
        role="region" aria-label="Scrollable live draft preview" tabindex="0">
     <article id="draft-live-article" class="example">
       <header class="example-header">
-        <p id="draft-live-template" class="badge" hidden></p>
-        <h3 id="draft-live-title" class="preview-text"></h3>
-        <p id="draft-live-role" class="preview-text" hidden></p>
-        <p id="draft-live-description" class="preview-text"></p>
+        <div class="profile-identity">
+          <div id="draft-live-avatar" class="profile-avatar" aria-hidden="true">Y</div>
+          <div class="profile-copy">
+            <p id="draft-live-template" class="badge" hidden></p>
+            <h3 id="draft-live-title" class="preview-text"></h3>
+            <p id="draft-live-role" class="preview-text" hidden></p>
+            <p id="draft-live-description" class="preview-text"></p>
+          </div>
+        </div>
       </header>
       <nav id="draft-live-navigation" aria-label="Live draft section navigation" hidden><ul></ul></nav>
-      <div id="draft-live-sections">
+      <div id="draft-live-sections" class="profile-sections">
         {% for slug, label in live_preview_sections %}
         <section id="draft-live-section-{{ slug }}" data-section="{{ slug }}" hidden>
           <h4>{{ label }}</h4>
           <p class="preview-text"></p>
+          {% if slug == "contact" %}<ul data-contact-actions></ul>{% endif %}
         </section>
         {% endfor %}
       </div>
@@ -150,6 +164,8 @@
   let savedOrder = JSON.parse(document.getElementById("draft-live-saved-order").textContent);
   let active = "edit";
 
+  {% include "core/contact_actions_preview.js.html" %}
+
   function value(name) {
     return form.elements.namedItem(name).value;
   }
@@ -167,10 +183,12 @@
     const description = value("description");
     const role = value("role_or_category");
     document.getElementById("draft-live-title").textContent = title || "Your title";
+    document.getElementById("draft-live-avatar").textContent = (Array.from(title.trim())[0] || "Y").toUpperCase();
     document.getElementById("draft-live-description").textContent = description;
     const roleElement = document.getElementById("draft-live-role");
-    roleElement.textContent = role;
-    roleElement.hidden = !role;
+    const showRole = value("profile_type") !== "general" && Boolean(role);
+    roleElement.textContent = showRole ? role : "";
+    roleElement.hidden = !showRole;
 
     const slug = value("template_slug") || savedTemplate;
     const template = templates.find(
@@ -201,6 +219,8 @@
       const text = sectionSlug === "custom" ? value("custom_text") : (textField ? textField.value : "");
       section.querySelector("h4").textContent = sectionTitle;
       section.querySelector("p").textContent = text;
+      const actions = section.querySelector("[data-contact-actions]");
+      if (actions) renderContactActions(form, actions);
       section.hidden = false;
       sectionList.appendChild(section);
       const item = document.createElement("li");
@@ -297,8 +317,26 @@
         const row = document.createElement("li");
         const field = form.elements.namedItem(name);
         const label = field && field.labels && field.labels.length
-          ? field.labels[0].textContent : name.replaceAll("_", " ");
-        row.textContent = name === "__all__" ? item.message : `${label}: ${item.message}`;
+          ? field.labels[0].textContent.trim().replace(/:$/, "")
+          : name === "sections" ? "Sections" : name.replaceAll("_", " ");
+        const target = name === "sections"
+          ? document.getElementById("id_sections_group")
+          : (field instanceof HTMLElement && field.type !== "hidden" ? field : null);
+        if (target && target.id) {
+          const link = document.createElement("a");
+          link.href = `#${target.id}`;
+          link.textContent = `${label}: ${item.message}`;
+          link.addEventListener("click", event => {
+            event.preventDefault();
+            if (document.getElementById("draft-edit-panel").hidden) {
+              document.getElementById("draft-show-edit").click();
+            }
+            target.focus();
+          });
+          row.appendChild(link);
+        } else {
+          row.textContent = name === "__all__" ? item.message : `${label}: ${item.message}`;
+        }
         list.appendChild(row);
       }
     }

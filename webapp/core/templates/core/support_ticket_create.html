@@ -10,13 +10,14 @@
 <p role="alert">A verified email is required before creating a ticket.</p>
 {% else %}
 {% if form.errors %}
-<div class="form-errors" role="alert">
-  <h2>Your ticket needs attention</h2>
+<div id="support-form-errors" class="form-errors" tabindex="-1" role="group" aria-labelledby="support-form-errors-title">
+  <h2 id="support-form-errors-title">Your ticket needs attention</h2>
   {{ form.non_field_errors }}
   {% for field in form %}
     {% for error in field.errors %}<p>{% if not field.is_hidden %}<a href="#{{ field.id_for_label }}">{{ field.label }}</a>: {% endif %}{{ error }}</p>{% endfor %}
   {% endfor %}
 </div>
+<script>document.getElementById("support-form-errors").focus();</script>
 {% endif %}
 <form id="support-ticket-form" method="post">
   {% csrf_token %}
@@ -25,8 +26,9 @@
   <p>
     {{ field.label_tag }}<br>
     {{ field }}
-    {% if field.help_text %}<br><small>{{ field.help_text }}</small>{% endif %}
+    {% if field.help_text %}<br><small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
   </p>
+  {% if field.errors %}{{ field.errors }}{% endif %}
   {% endfor %}
   <button type="submit">Save test ticket</button>
 </form>

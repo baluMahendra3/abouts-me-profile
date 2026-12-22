@@ -1,8 +1,37 @@
 {% extends "core/base.html" %}
-{% block title %}abouts.me foundation{% endblock %}
+{% block title %}abouts.me - a little space of your own{% endblock %}
 {% block content %}
-<h1>abouts.me platform foundation</h1>
-<p>Profile creation is not available yet.</p>
-<p><a href="{% url 'template-catalog' %}">Browse example templates</a></p>
-<p><a href="{% url 'address-format' %}">Check a profile address format</a></p>
+<section class="home-hero">
+  <div class="home-intro">
+    <p class="eyebrow">A little space of your own</p>
+    <h1>Make room for your story.</h1>
+    <p>Explore a simple way to bring the things that matter to you together in one place.</p>
+    <p class="notice">Profile creation is not available yet. These are development examples.</p>
+    <div class="home-actions">
+      <a class="button" href="{% url 'template-catalog' %}">Browse example templates</a>
+      <a class="button button-secondary" href="{% url 'address-format' %}">Check a profile address format</a>
+    </div>
+  </div>
+  <div class="home-art" aria-hidden="true">
+    <div class="home-art-card">
+      <div class="home-art-cover"></div>
+      <div class="home-art-body">
+        <div class="home-art-avatar">a.</div>
+        <p class="home-art-title">Your story, your way.</p>
+        <p class="home-art-caption">A little introduction to what makes you, you.</p>
+        <div class="home-art-tags"><span>ABOUT</span><span>YOUR WORK</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="home-steps" aria-labelledby="explore-title">
+  <p class="eyebrow">Start exploring</p>
+  <h2 id="explore-title">See what is taking shape.</h2>
+  <p>Get a feel for the experience with these early examples.</p>
+  <ul class="cards">
+    <li class="card"><span class="badge">01</span><h3>Find a starting point</h3><p>Browse examples for people, businesses and general topics.</p></li>
+    <li class="card"><span class="badge">02</span><h3>Try a preview</h3><p>Experiment with a temporary example without saving or publishing.</p></li>
+    <li class="card"><span class="badge">03</span><h3>Explore an address</h3><p>Check the format of a name you might use for a profile.</p></li>
+  </ul>
+</section>
 {% endblock %}

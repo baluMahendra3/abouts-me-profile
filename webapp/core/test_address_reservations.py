@@ -53,7 +53,7 @@ class AddressReservationTests(TestCase):
         self.assertTrue(address_is_available("different-name"))
 
     def test_invalid_names_and_unowned_profiles_cannot_reserve(self):
-        for name in ("ADMIN", "bad_name", "abcd", None):
+        for name in ("ADMIN", "ACCOUNT", "bad_name", "abcd", None):
             with self.subTest(name=name), self.assertRaises(ValidationError):
                 address_is_available(name)
             with self.subTest(name=name), self.assertRaises(ValidationError), transaction.atomic():

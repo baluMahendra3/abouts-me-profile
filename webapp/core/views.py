@@ -1,7 +1,10 @@
+import logging
+
 from django import forms
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.core.exceptions import ValidationError
+from django.db import DatabaseError
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -18,6 +21,7 @@ from core.catalog import (
     TEMPLATES,
     find_template,
 )
+from core.contact_actions import ContactActionsForm, contact_action_links
 from core.profile_content import (
     MAX_SEARCH_DESCRIPTION_LENGTH,
     MAX_SEARCH_TITLE_LENGTH,
@@ -25,16 +29,25 @@ from core.profile_content import (
     resolve_search_metadata,
     validate_economy_sections,
 )
+from identity.email_verification import normalize_email
 from identity.password_authentication import (
     authenticate_verified_email_password_and_authenticator,
 )
 
 
+logger = logging.getLogger(__name__)
+
+
+class OneTimeCodeInput(forms.PasswordInput):
+    # Keep codes visible while typing but do not re-render submitted values.
+    input_type = "text"
+
+
 class SignInForm(forms.Form):
-    email = forms.EmailField(
+    email = forms.CharField(
         max_length=254,
         label="Verified email",
-        widget=forms.EmailInput(attrs={"autocomplete": "username"}),
+        widget=forms.TextInput(attrs={"autocomplete": "username", "inputmode": "email"}),
     )
     password = forms.CharField(
         max_length=1024,
@@ -44,10 +57,14 @@ class SignInForm(forms.Form):
     authenticator_code = forms.RegexField(
         regex=r"^[0-9]{6}$",
         label="Authenticator code",
-        widget=forms.TextInput(
+        widget=OneTimeCodeInput(
             attrs={"autocomplete": "one-time-code", "inputmode": "numeric"}
         ),
     )
+
+    def clean_email(self):
+        normalized, _ = normalize_email(self.cleaned_data["email"])
+        return normalized
 
 
 def _require_customer_sign_in():
@@ -64,11 +81,15 @@ def sign_in(request):
 
     form = SignInForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        user = authenticate_verified_email_password_and_authenticator(
-            address=form.cleaned_data["email"],
-            password=form.cleaned_data["password"],
-            code=form.cleaned_data["authenticator_code"],
-        )
+        try:
+            user = authenticate_verified_email_password_and_authenticator(
+                address=form.cleaned_data["email"],
+                password=form.cleaned_data["password"],
+                code=form.cleaned_data["authenticator_code"],
+            )
+        except DatabaseError:
+            logger.error("Sign-in failed due to a database error.")
+            return render(request, "core/sign_in.html", {"temporarily_unavailable": True}, status=503)
         if user is not None:
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             return redirect("account")
@@ -220,6 +241,9 @@ def try_template(request, slug):
                     f"Spaces count. Shown when {label} is selected."
                 ),
             )
+    for name, field in ContactActionsForm().fields.items():
+        field.help_text = "Temporary example only; do not enter personal information."
+        form.fields[f"contact_action_{name}"] = field
     form.fields["sections"] = forms.MultipleChoiceField(
         choices=section_choices, required=False, widget=forms.CheckboxSelectMultiple,
         label="Example sections",
@@ -296,6 +320,7 @@ def try_template(request, slug):
     search_preview = None
     preview_section_choices = section_choices
     preview_section_rows = ()
+    contact_links = []
     if preview is not None:
         search_preview = resolve_search_metadata(
             preview["title"],
@@ -310,6 +335,13 @@ def try_template(request, slug):
             (slug, label, preview.get(f"{slug}_text", ""))
             for slug, label in preview_section_choices
         )
+        if "contact" in preview["sections"]:
+            contact_links = contact_action_links(
+                {
+                    name: preview.get(f"contact_action_{name}", "")
+                    for name in ContactActionsForm.base_fields
+                }
+            )
     section_controls = [
         (option, form[f"section_title_{option.data['value']}"]) for option in form["sections"]
     ]
@@ -329,9 +361,11 @@ def try_template(request, slug):
             "section_choices": section_choices,
             "preview_section_choices": preview_section_choices,
             "preview_section_rows": preview_section_rows,
+            "contact_links": contact_links,
             "section_controls": section_controls,
             "max_sections": MAX_ECONOMY_SECTIONS,
         },
     )
     response["X-Robots-Tag"] = "noindex, nofollow"
+    response["Referrer-Policy"] = "same-origin"
     return response

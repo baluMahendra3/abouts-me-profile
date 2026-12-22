@@ -15,8 +15,10 @@
   {% if ticket.profile_id %}<dt>Profile reference</dt><dd class="preview-text">{{ ticket.profile_id }}</dd>{% endif %}
   <dt>Created</dt><dd><time datetime="{{ ticket.created_at|utc|date:'c' }}">{{ ticket.created_at|utc|date:"j M Y, H:i" }} UTC</time></dd>
 </dl>
-<h2>Description</h2>
-<p class="preview-text">{{ ticket.description|linebreaksbr }}</p>
+<section aria-labelledby="ticket-description-title">
+  <h2 id="ticket-description-title">Description</h2>
+  <p class="preview-text">{{ ticket.description|linebreaksbr }}</p>
+</section>
 {% if form.errors %}
 <div class="form-errors" role="alert">
   <h2>Priority update needs attention</h2>
@@ -31,6 +33,14 @@
   <p>{{ form.priority.label_tag }} {{ form.priority }}</p>
   <p>Priority choices are provisional. No notification is delivered.</p>
   <button type="submit">Update priority</button>
+</form>
+{% endif %}
+{% if can_reopen %}
+<form method="post" action="{% url 'support-ticket-reopen' ticket.pk %}">
+  {% csrf_token %}
+  <input type="hidden" name="revision" value="{{ ticket.revision }}">
+  <p>Reopening is for development testing only. No notification is delivered.</p>
+  <button type="submit">Reopen this resolved test ticket</button>
 </form>
 {% endif %}
 {% if updates %}
@@ -48,7 +58,7 @@
     {% endfor %}
   </ol>
   {% else %}
-  <p>No recorded updates are available on this page.</p>
+  <p class="empty-state">No recorded updates are available on this page.</p>
   {% endif %}
   {% if updates_next_url %}<p><a href="{{ updates_next_url }}">More updates</a></p>{% endif %}
   {% if updates_after >= 0 %}<p><a href="{% url 'support-ticket-detail' ticket.pk %}">First updates</a></p>{% endif %}

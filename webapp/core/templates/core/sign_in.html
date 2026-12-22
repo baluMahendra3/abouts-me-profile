@@ -2,22 +2,38 @@
 {% block title %}Sign in - abouts.me{% endblock %}
 {% block content %}
 <h1>Sign in</h1>
+{% if temporarily_unavailable %}
+<div id="sign-in-errors" class="form-errors" tabindex="-1" role="group" aria-labelledby="sign-in-errors-title">
+  <h2 id="sign-in-errors-title">Sign-in unavailable</h2>
+  <p>Sign-in is temporarily unavailable. Try again.</p>
+</div>
+<p><a href="{% url 'sign-in' %}">Return to sign in</a></p>
+{% else %}
 <p>Use your verified email, password, and authenticator code.</p>
 <form method="post">
   {% csrf_token %}
-  {% if form.non_field_errors %}
-    <div class="form-errors" role="alert">
-      <h2>Sign-in failed</h2>
-      {{ form.non_field_errors }}
-    </div>
+  {% if form.errors %}
+  <div id="sign-in-errors" class="form-errors" tabindex="-1" role="group" aria-labelledby="sign-in-errors-title">
+    <h2 id="sign-in-errors-title">Sign-in needs attention</h2>
+    {{ form.non_field_errors }}
+    {% for field in form %}
+      {% for error in field.errors %}<p><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ error }}</a></p>{% endfor %}
+    {% endfor %}
+  </div>
   {% endif %}
   {% for field in form %}
+    <div>
     <p>
       {{ field.label_tag }}<br>
       {{ field }}
-      {% if field.errors %}<span role="alert">{{ field.errors }}</span>{% endif %}
     </p>
+    {% if field.errors %}{{ field.errors }}{% endif %}
+    </div>
   {% endfor %}
   <button type="submit">Sign in</button>
 </form>
+{% endif %}
+{% if temporarily_unavailable or form.errors %}
+<script>document.getElementById("sign-in-errors").focus();</script>
+{% endif %}
 {% endblock %}

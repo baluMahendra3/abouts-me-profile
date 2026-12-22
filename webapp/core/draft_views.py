@@ -4,17 +4,19 @@ from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from core.address import normalize_draft_address
+from core.address_reservations import draft_address_reservation_status
 from core.catalog import (
     DEFAULT_ECONOMY_APPEARANCE,
     ECONOMY_APPEARANCE_PRESETS,
     ECONOMY_SECTIONS,
     ECONOMY_TEXT_SECTION_SLUGS,
+    LEGACY_ECONOMY_TEXT_SECTION_SLUGS,
     MAX_ECONOMY_SECTIONS,
     MAX_SECTION_TEXT_LENGTH,
     MAX_SECTION_TITLE_LENGTH,
@@ -24,6 +26,7 @@ from core.catalog import (
 from core.drafts import (
     CONTENT_FIELDS,
     DraftWriteConflict,
+    draft_contact_actions,
     draft_search_metadata,
     draft_section_texts,
     draft_sections,
@@ -35,7 +38,9 @@ from core.draft_editing import (
     open_or_create_edited_draft,
     save_edited_draft,
 )
-from core.customer_access import customer_account
+from core.customer_access import customer_account, private_response
+from core.contact_actions import ContactActionsForm, contact_action_links
+from core.draft_review import inspect_saved_draft
 from core.models import Draft
 from core.profile_content import (
     MAX_SEARCH_DESCRIPTION_LENGTH,
@@ -117,11 +122,19 @@ class DraftContentForm(EconomyProfileContentForm):
         self.fields["role_or_category"].label = "Role or business category"
         self.fields["description"].widget = forms.Textarea(attrs={"rows": 4})
         self.fields["custom_text"].widget = forms.Textarea(attrs={"rows": 4})
-        for field in ("title", "role_or_category"):
-            self.fields[field].help_text = "Up to 100 characters, including spaces."
+        self.fields["title"].help_text = "Up to 100 characters, including spaces."
+        self.fields["role_or_category"].help_text = (
+            "Up to 100 characters, including spaces. Shown only for professional and business "
+            "profiles; retained when switching categories."
+        )
         self.fields["description"].help_text = "Up to 500 characters, including spaces."
         self.fields["custom_text"].help_text = "Up to 2,000 characters, including spaces."
         self.initial["desired_address"] = draft.desired_address if draft is not None else ""
+        actions = draft_contact_actions(draft) if draft is not None else {}
+        for name, field in ContactActionsForm().fields.items():
+            field.help_text = "Optional; shown only when the Contact section is selected."
+            self.fields[f"contact_action_{name}"] = field
+            self.initial[f"contact_action_{name}"] = actions.get(name, "")
         self.fields["appearance_preset"].required = (
             not self.is_bound or self.data.get("presentation_present") == "1"
         )
@@ -212,7 +225,8 @@ class DraftContentForm(EconomyProfileContentForm):
 
 
 def _draft_edits(
-    form, *, sections_present, order_present, details_present, presentation_present, address_present
+    form, *, sections_present, order_present, details_present, presentation_present, address_present,
+    contact_actions_present
 ):
     cleaned = form.cleaned_data
     sections = tuple(cleaned["sections"]) if sections_present else None
@@ -229,7 +243,11 @@ def _draft_edits(
         if details_present else None
     )
     texts = (
-        {slug: cleaned[f"section_text_{slug}"] for slug in ECONOMY_TEXT_SECTION_SLUGS}
+        {
+            slug: cleaned[f"section_text_{slug}"]
+            for slug in ECONOMY_TEXT_SECTION_SLUGS
+            if slug in LEGACY_ECONOMY_TEXT_SECTION_SLUGS or f"section_text_{slug}" in form.data
+        }
         if details_present else None
     )
     presentation = (
@@ -252,6 +270,13 @@ def _draft_edits(
         section_texts=texts,
         presentation=presentation,
         address=DraftAddress(cleaned["desired_address"]) if address_present else None,
+        contact_actions=(
+            {
+                name: cleaned[f"contact_action_{name}"]
+                for name in ContactActionsForm.base_fields
+            }
+            if contact_actions_present else None
+        ),
     )
 
 
@@ -293,6 +318,13 @@ def draft_editor(request):
     address_present = request.POST.get("address_present")
     if request.method == "POST" and address_present not in (None, "1"):
         return HttpResponseBadRequest("Choose a valid draft address action.")
+    contact_actions_present = request.POST.get("contact_actions_present")
+    if request.method == "POST" and contact_actions_present not in (None, "1"):
+        return HttpResponseBadRequest("Choose valid contact actions.")
+    if contact_actions_present == "1" and any(
+        f"contact_action_{name}" not in request.POST for name in ContactActionsForm.base_fields
+    ):
+        return HttpResponseBadRequest("Contact action fields are incomplete.")
 
     editing = draft is not None and (request.method == "GET" or action == "save")
     initial = (
@@ -302,11 +334,32 @@ def draft_editor(request):
         }
         if editing else None
     )
-    form = DraftContentForm(
-        request.POST if request.method == "POST" else None,
-        initial=initial,
-        draft=draft if editing else None,
-    )
+    try:
+        form = DraftContentForm(
+            request.POST if request.method == "POST" else None,
+            initial=initial,
+            draft=draft if editing else None,
+        )
+    except ValidationError:
+        logger.error("Stored draft contact actions are invalid.")
+        if autosave:
+            return private_response(
+                JsonResponse(
+                    {
+                        "status": "invalid",
+                        "errors": {
+                            "__all__": [{
+                                "message": "Saved contact actions are invalid. Keep a copy of your edits.",
+                                "code": "invalid",
+                            }]
+                        },
+                    },
+                    status=409,
+                )
+            )
+        return private_response(
+            HttpResponse("The saved draft cannot be opened safely.", status=409)
+        )
     saved = False
     status = 200
     if request.method == "GET":
@@ -319,6 +372,7 @@ def draft_editor(request):
             details_present=details_present == "1",
             presentation_present=presentation_present == "1",
             address_present=address_present == "1",
+            contact_actions_present=contact_actions_present == "1",
         )
         try:
             if action == "create":
@@ -377,7 +431,7 @@ def draft_editor(request):
             status = 400
         response = JsonResponse({"status": result, "errors": form.errors.get_json_data()}, status=status)
         response["X-Robots-Tag"] = "noindex, nofollow"
-        return response
+        return private_response(response)
 
     response = render(
         request,
@@ -435,6 +489,10 @@ def draft_preview(request):
             (slug, title, content["custom_text"] if slug == "custom" else texts.get(slug, ""))
             for slug, title in draft_sections(draft)
         ]
+        actions = draft_contact_actions(draft)
+        contact_links = (
+            contact_action_links(actions) if any(slug == "contact" for slug, _, _ in sections) else []
+        )
     except ValidationError:
         logger.error("Stored draft content is invalid for preview.")
         response = render(request, "core/draft_preview.html", {"preview_error": True}, status=409)
@@ -448,7 +506,48 @@ def draft_preview(request):
                 "appearance_preset": draft.appearance_preset,
                 "search_preview": search_preview,
                 "sections": sections,
+                "contact_links": contact_links,
             },
         )
     response["X-Robots-Tag"] = "noindex, nofollow"
-    return response
+    return private_response(response)
+
+
+@never_cache
+@require_http_methods(["GET"])
+def draft_review(request):
+    owner = customer_account(request)
+    if owner is None:
+        return redirect("sign-in")
+    draft = Draft.objects.filter(owner=owner).first()
+    if draft is None:
+        return redirect("draft-editor")
+    review = inspect_saved_draft(draft)
+    availability = None
+    availability_error = False
+    status = 200
+    if (
+        settings.ABOUTS_ADDRESS_AVAILABILITY_ENABLED
+        and draft.desired_address
+        and not review.address_errors
+    ):
+        try:
+            availability = draft_address_reservation_status(
+                name=draft.desired_address, owner=owner, profile_id=draft.target_profile_id
+            )
+        except DatabaseError:
+            logger.error("Draft address availability check failed due to a database error.")
+            availability_error = True
+            status = 503
+    return private_response(
+        render(
+            request,
+            "core/draft_review.html",
+            {
+                "review": review,
+                "availability": availability,
+                "availability_error": availability_error,
+            },
+            status=status,
+        )
+    )

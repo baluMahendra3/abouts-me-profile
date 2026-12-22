@@ -5,9 +5,11 @@
 <p class="notice">These are early examples. Profile creation and template selection are not available yet.</p>
 <ul class="cards">
   {% for item in templates %}
-  <li class="card">
+  <li class="card template-card">
+    <div class="template-art {{ item.style }}" aria-hidden="true"></div>
     <span class="badge">{{ item.category }}</span>
     <h2>{{ item.name }}</h2>
+    <p>{{ item.example_description }}</p>
     <p><a href="{% url 'template-preview' item.slug %}">View {{ item.name }} example</a></p>
   </li>
   {% endfor %}

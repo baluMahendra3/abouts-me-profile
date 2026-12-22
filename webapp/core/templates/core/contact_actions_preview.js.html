@@ -1,0 +1,71 @@
+function renderContactActions(form, actions) {
+  actions.replaceChildren();
+  function value(name) {
+    return form.elements.namedItem(`contact_action_${name}`).value;
+  }
+  function addAction(label, href, external) {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.textContent = label;
+    link.href = href;
+    if (external) { link.target = "_blank"; link.rel = "noopener noreferrer"; }
+    item.appendChild(link);
+    actions.appendChild(item);
+  }
+  function invalidAction(label) {
+    const item = document.createElement("li");
+    item.textContent = `${label} is invalid and is not linked.`;
+    actions.appendChild(item);
+  }
+  // The server performs the authoritative email validation.
+  function canPreviewEmail(value) {
+    const at = value.lastIndexOf("@");
+    if (at <= 0 || at === value.length - 1 || value.length > 254 || /\s/u.test(value)) return false;
+    const local = value.slice(0, at);
+    const domain = value.slice(at + 1);
+    if (/[:/?#@\\]/u.test(domain)) return false;
+    try {
+      const url = new URL(`https://${domain}`);
+      if (url.username || url.password || url.port || url.pathname !== "/" || url.search || url.hash) {
+        return false;
+      }
+      const probe = document.createElement("input");
+      probe.type = "email";
+      const asciiLocal = Array.from(local, char => char.codePointAt(0) > 127 ? "a" : char).join("");
+      probe.value = `${asciiLocal}@${url.hostname}`;
+      return probe.validity.valid;
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return false;
+    }
+  }
+  const phone = value("phone").trim();
+  if (/^\+?(?=[0-9 ()-]*[0-9])[0-9 ()-]+$/.test(phone) && phone.length <= 40) {
+    addAction("Call", `tel:${phone.replace(/[^+0-9]/g, "")}`, false);
+  } else if (phone) {
+    invalidAction("Phone number");
+  }
+  const email = value("email").trim();
+  if (email && canPreviewEmail(email)) {
+    addAction("Email", `mailto:${encodeURIComponent(email).replace(/%40/g, "@")}`, false);
+  } else if (email) {
+    invalidAction("Contact email");
+  }
+  for (const [field, label] of [["website", "Website"], ["social", "Social profile"]]) {
+    const raw = value(field).trim();
+    if (!raw) continue;
+    try {
+      const candidate = raw.includes("://") ? raw : `https://${raw}`;
+      const url = new URL(candidate);
+      const authority = candidate.slice(candidate.indexOf("://") + 3).split(/[/?#]/, 1)[0];
+      if (["http:", "https:"].includes(url.protocol) && !authority.includes("@")) {
+        addAction(label, url.href, true);
+      } else {
+        invalidAction(label);
+      }
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      invalidAction(label);
+    }
+  }
+}

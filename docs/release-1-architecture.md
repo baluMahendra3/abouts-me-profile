@@ -52,8 +52,8 @@ actual data flows are not yet verified.
 | Public pages | [URLs](../webapp/config/urls.py) expose a home page, five example templates, a temporary preview and an address-format checker. A development-only availability check is default-off and never reserves a name. The preview is not a saved or published profile. |
 | Identity | [Identity services](../webapp/identity/) provision inactive users, verify email tokens, confirm an authenticator and internally activate eligible newly provisioned identities. The development sign-in/session flow is default-off. Signup, email delivery, mobile OTP, Google and recovery are not implemented. |
 | Profiles | A default-off [draft editor and private preview](../webapp/core/draft_views.py) identify the owner from the signed-in session and support draft saves and an in-browser live preview. [Draft services](../webapp/core/drafts.py) provide revision checks; [snapshot services](../webapp/core/profile_snapshots.py) support internal recovery. These services neither publish nor independently authenticate callers. |
-| Money | [Pricing](../webapp/core/pricing.py), synthetic [quotes](../webapp/core/checkout_quotes.py) and [coupon reservations](../webapp/core/coupon_reservations.py) are internal foundations only; none authorize customer charges. |
-| Contact and support | [Contact requests](../webapp/core/contact_requests.py) and [tickets](../webapp/core/support_tickets.py) support synthetic records and undelivered events. Default-off [contact](../webapp/core/contact_views.py) and [support](../webapp/core/support_views.py) pages expose only the signed-in owner's synthetic records. Public contact submission, replies, guest support and delivery remain open. |
+| Money | [Pricing](../webapp/core/pricing.py), synthetic [quotes](../webapp/core/checkout_quotes.py), [coupon codes and discounts](../webapp/core/coupon_codes.py) and [coupon reservations](../webapp/core/coupon_reservations.py) are internal foundations only. Code-based reservation locks the owned profile and current coupon, then checks and binds synthetic capacity atomically; it does not snapshot a price or authorize a charge. |
+| Contact and support | [Contact requests](../webapp/core/contact_requests.py) and [tickets](../webapp/core/support_tickets.py) support synthetic records and undelivered events. Default-off [contact](../webapp/core/contact_views.py) and account [support](../webapp/core/support_views.py) pages expose only the signed-in owner's synthetic records; resolved test tickets can be reopened with a revision check. A separately gated guest form records unlinked test tickets using reserved example email domains, without delivery or tracking. Public contact submission, replies, production guest support and delivery remain open. |
 | Operations | SQLite is the local default; an isolated PostgreSQL CI job has previously passed, not for every subsequent change. Default-off process-liveness and database-connectivity endpoints are narrow checks, not release readiness. The static maintenance response and synthetic monitoring helpers are not a production hosting or monitoring solution. |
 
 Use synthetic data only. See the [application README](../webapp/README.md) for
@@ -124,8 +124,31 @@ restores the automatic value. A stale revision or invalid combined change
 fails without partially applying the other edits.
 An address update can save an incomplete, unreserved draft choice; omitting
 the update preserves the existing choice. Publication must separately validate
-and reserve the name. Snapshot schema version 3 retains that choice privately;
-versions 1 and 2 restore none.
+and reserve the name. Current literal top-level routes, including `account`,
+are reserved from new profile-address choices; other route patterns and future
+public routing require review. Existing reservations are not changed and any
+conflict must be reconciled before deployment. Snapshot schema versions 3 through 5 retain that choice
+privately; versions 1 and 2 restore none. Version 4 is used for Contact section
+text, and version 5 retains contact actions. Older application versions cannot
+read newer snapshots or drafts containing the new Contact data, so code
+rollback requires data compatibility and backup review.
+
+The development editor supports one optional phone, email, website and social
+profile action. It validates link targets and shows them only when Contact is
+selected in a private preview; stored actions remain private when hidden.
+Temporary examples can preview the same actions without saving them. These are
+not a public profile or a contact-request form. The added draft field has only
+been migrated in a synthetic in-memory database; rollback would discard stored
+actions and requires backup and approval.
+
+The default-off, owner-scoped draft review reads the last saved revision and
+reports implemented content checks and address format. When the separate
+default-off availability setting is enabled, it also performs a point-in-time
+reservation check; it recognizes a reservation for the owner's target profile
+without disclosing the owner of other reservations. It links field errors back
+to the editor, but does not reserve an address, verify contacts or MFA, authorize
+payment, or publish. Its result can become stale and must never replace fresh,
+atomic publication checks.
 
 The default-off development editor uses a CSRF-protected POST to
 `/account/draft/`. For its internal autosave request, a successful response
@@ -204,8 +227,9 @@ saved draft. The live preview may contain unsaved or invalid input. Conflicts
 and failed requests leave entered text in the open form; recovery after
 closing the browser is not implemented. Complete recovery remains open.
 Category and template are validated and saved together; current common fields
-and hidden section text are retained. Category-specific media and future fields
-still need compatibility rules before customer use.
+and hidden section text are retained. General previews omit a retained role or
+business category without deleting it. Category-specific media and future
+fields still need compatibility rules before customer use.
 Existing draft/snapshot helpers satisfy only part of this design. No payment,
 entitlement, public visibility or publication flow is currently connected.
 
@@ -218,6 +242,18 @@ before allowing another attempt. Process duplicate/out-of-order events
 idempotently, validate merchant/reference/amount/currency, and apply an
 entitlement at most once. Keep receipts, audit and delivery separate from
 diagnostic logs. Never store payment-card details.
+
+The synthetic coupon-code reservation locks the owned profile before the
+coupon. Future changes to coupon configuration or eligibility must use a
+compatible locking discipline, and checkout must capture confirmed price and
+discount facts separately. An existing reservation retry is not a fresh
+eligibility or payment decision.
+
+Internal synthetic coupon quotes snapshot code and discount facts after a
+point-in-time eligibility check without reserving capacity. A retry preserves
+the original snapshot, not current eligibility. The 15-minute state is only a
+time calculation; it is not proof of display, confirmation or permission to
+charge. The migration has only been tested on an in-memory synthetic database.
 
 Model zero-cost activation separately, and implement renewal consent,
 reminders, expiry and the pending-payment grace period according to the
@@ -256,6 +292,11 @@ logs from unnecessary personal information, and define incident response.
 The existing in-process maintenance page is not an edge fallback.
 
 ## Implementation order and release gates
+
+Django's deployment check currently fails explicitly because signup, payment
+and publication are incomplete; it also flags enabled development-only customer,
+address and guest-ticket features. This is a safeguard only when the check is
+run, not a substitute for deployment controls or independent release approval.
 
 | Order | Work | Evidence needed before claiming completion |
 | --- | --- | --- |

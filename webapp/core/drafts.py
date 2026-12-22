@@ -15,6 +15,7 @@ from core.catalog import (
     MAX_SECTION_TITLE_LENGTH,
     find_template,
 )
+from core.contact_actions import validate_contact_actions
 from core.models import Account, Draft
 from core.profile_content import (
     EconomyProfileContentForm,
@@ -66,6 +67,7 @@ def _draft_at_revision(*, owner: Account, draft_id: UUID, expected_revision: int
         raise ValueError("Expected revision must be a non-negative integer.")
     draft = Draft.objects.only(
         "content", "template_slug", "section_order", "section_titles", "section_texts",
+        "contact_actions",
         "search_title", "search_description", "appearance_preset",
     ).filter(
         pk=draft_id, owner_id=owner.pk, revision=expected_revision
@@ -170,6 +172,21 @@ def set_draft_desired_address(
     return _write_draft(
         owner=owner, draft_id=draft_id, expected_revision=expected_revision,
         desired_address=normalized,
+    )
+
+
+def draft_contact_actions(draft: Draft) -> dict[str, str]:
+    return validate_contact_actions(draft.contact_actions)
+
+
+def set_draft_contact_actions(
+    *, owner: Account, draft_id: UUID, expected_revision: int, actions: object
+) -> int:
+    cleaned = validate_contact_actions(actions)
+    _draft_at_revision(owner=owner, draft_id=draft_id, expected_revision=expected_revision)
+    return _write_draft(
+        owner=owner, draft_id=draft_id, expected_revision=expected_revision,
+        contact_actions=cleaned,
     )
 
 
@@ -294,6 +311,7 @@ def validate_draft_content(draft: Draft) -> dict[str, str]:
     _validate_template(draft.template_slug, content["profile_type"])
     draft_sections(draft)
     draft_section_texts(draft)
+    draft_contact_actions(draft)
     draft_search_metadata(draft)
     _validated_appearance(draft.appearance_preset)
     return content

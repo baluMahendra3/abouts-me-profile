@@ -1,0 +1,37 @@
+{% extends "core/base.html" %}
+{% block title %}Create a guest test ticket - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Create a guest test ticket</h1>
+<p class="notice">Development testing only. This ticket is not sent to a support team. Use synthetic data only. No email is sent.</p>
+<p>Do not enter passwords, verification codes, payment-card details or real personal information. Test tickets are not linked to an account or profile.</p>
+{% if ticket_id %}
+<p role="status">Test ticket saved locally. Reference: {{ ticket_id }}</p>
+<p>This is not a request for support, and there is no guest tracking or email delivery.</p>
+<p><a href="{% url 'support-guest-create' %}">Create another test ticket</a></p>
+{% else %}
+{% if form.errors %}
+<div id="support-form-errors" class="form-errors" tabindex="-1" role="group" aria-labelledby="support-form-errors-title">
+  <h2 id="support-form-errors-title">Your ticket needs attention</h2>
+  {{ form.non_field_errors }}
+  {% for field in form %}
+    {% for error in field.errors %}<p>{% if not field.is_hidden %}<a href="#{{ field.id_for_label }}">{{ field.label }}</a>: {% endif %}{{ error }}</p>{% endfor %}
+  {% endfor %}
+</div>
+<script>document.getElementById("support-form-errors").focus();</script>
+{% endif %}
+<form id="support-ticket-form" method="post">
+  {% csrf_token %}
+  {{ form.operation_id }}
+  {% for field in form.visible_fields %}
+  <p>
+    {{ field.label_tag }}<br>
+    {{ field }}
+    {% if field.help_text %}<br><small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
+  </p>
+  {% if field.errors %}{{ field.errors }}{% endif %}
+  {% endfor %}
+  <button type="submit">Save test ticket</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -18,7 +18,7 @@
   {% endfor %}
 </ul>
 {% else %}
-<p>No support tickets are available on this page.</p>
+<p class="empty-state">No support tickets are available on this page.</p>
 {% endif %}
 {% if next_url %}<p><a href="{{ next_url }}">Older tickets</a></p>{% endif %}
 {% endblock %}

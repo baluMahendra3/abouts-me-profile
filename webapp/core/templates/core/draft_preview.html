@@ -11,22 +11,32 @@
 {% if not profile_template %}<p>Choose a template in your draft to preview its appearance.</p>{% endif %}
 <article class="example {% if profile_template %}{{ profile_template.style }}{% endif %}" data-preset="{{ appearance_preset }}">
   <header class="example-header">
-    {% if profile_template %}<p class="badge">{{ profile_template.name }}</p>{% endif %}
-    <h2 class="preview-text">{{ content.title|default:"Your title" }}</h2>
-    {% if content.role_or_category %}<p class="preview-text">{{ content.role_or_category }}</p>{% endif %}
-    <p class="preview-text">{{ content.description|linebreaksbr }}</p>
+    <div class="profile-identity">
+      <div class="profile-avatar" aria-hidden="true">{{ content.title.strip|default:"Your title"|first|upper }}</div>
+      <div class="profile-copy">
+        {% if profile_template %}<p class="badge">{{ profile_template.name }}</p>{% endif %}
+        <h2 class="preview-text">{{ content.title|default:"Your title" }}</h2>
+        {% if content.profile_type != "general" and content.role_or_category %}<p class="preview-text">{{ content.role_or_category }}</p>{% endif %}
+        <p class="preview-text">{{ content.description|linebreaksbr }}</p>
+      </div>
+    </div>
   </header>
   {% if sections %}
   <nav aria-label="Draft section navigation">
     <ul>{% for slug, title, text in sections %}<li><a href="#section-{{ slug }}">{{ title }}</a></li>{% endfor %}</ul>
   </nav>
   {% endif %}
-  {% for slug, title, text in sections %}
-  <section id="section-{{ slug }}">
-    <h3>{{ title }}</h3>
-    <p class="preview-text">{{ text|linebreaksbr }}</p>
-  </section>
-  {% endfor %}
+  <div class="profile-sections">
+    {% for slug, title, text in sections %}
+    <section id="section-{{ slug }}">
+      <h3>{{ title }}</h3>
+      <p class="preview-text">{{ text|linebreaksbr }}</p>
+      {% if slug == "contact" and contact_links %}
+      <ul>{% for action in contact_links %}<li><a href="{{ action.href }}"{% if action.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ action.label }}</a></li>{% endfor %}</ul>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
 </article>
 <section class="search-example" aria-label="Private search preview">
   <h2>Search result example</h2>

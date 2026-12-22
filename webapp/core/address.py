@@ -4,7 +4,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 
-RESERVED_NAMES = frozenset({"admin", "support", "billing", "templates", "address"})
+RESERVED_NAMES = frozenset({"account", "admin", "support", "billing", "templates", "address"})
 
 
 class ProfileAddressForm(forms.Form):

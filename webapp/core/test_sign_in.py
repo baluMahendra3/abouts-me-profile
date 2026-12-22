@@ -5,11 +5,13 @@ from uuid import uuid4
 import pyotp
 from cryptography.fernet import Fernet
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.test import Client, TestCase, override_settings
 
 from core.models import Account, ContactRequest, Draft, Profile
 from identity.authenticator import begin_authenticator_enrollment, confirm_authenticator
-from identity.models import VerifiedEmail
+from identity.email_verification import normalize_email
+from identity.models import SignInLockoutNotice, VerifiedEmail
 
 
 TEST_KEY = Fernet.generate_key().decode("ascii")
@@ -64,6 +66,15 @@ class CustomerSignInTests(TestCase):
         self.assertContains(account_response, "You are signed in.")
         self.assertContains(account_response, "/account/draft/")
 
+    def test_sign_in_accepts_a_verified_international_email(self):
+        address = "\u03b4\u03bf\u03ba\u03b9\u03bc\u03ae@b\u00fccher.example"
+        normalized, key = normalize_email(address)
+        VerifiedEmail.objects.filter(account=self.account).update(address=normalized, address_key=key)
+        with patch("django.utils.timezone.now", return_value=self.sign_in_at):
+            response = self.sign_in(address=address)
+        self.assertRedirects(response, "/account/")
+        self.assertIn("_auth_user_id", self.client.session)
+
     def test_signed_in_user_can_save_a_private_draft(self):
         with patch("django.utils.timezone.now", return_value=self.sign_in_at):
             self.sign_in()
@@ -112,6 +123,22 @@ class CustomerSignInTests(TestCase):
         self.assertContains(unknown_email, "Email, password, or authenticator code was not accepted.")
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_failed_sign_in_does_not_render_the_authenticator_code_again(self):
+        with patch("django.utils.timezone.now", return_value=self.sign_in_at):
+            response = self.sign_in(password="Wrong!Passphrase", code="123456")
+        self.assertContains(response, "Email, password, or authenticator code was not accepted.")
+        self.assertNotContains(response, 'value="123456"')
+        invalid = self.sign_in(code="bad123")
+        self.assertNotContains(invalid, 'value="bad123"')
+
+    def test_validation_errors_link_to_affected_fields(self):
+        response = self.sign_in(address="invalid", code="bad123")
+        self.assertContains(response, 'id="sign-in-errors"')
+        self.assertContains(response, 'role="group" aria-labelledby="sign-in-errors-title"')
+        self.assertContains(response, 'href="#id_email"')
+        self.assertContains(response, 'href="#id_authenticator_code"')
+        self.assertNotContains(response, 'value="bad123"')
+
     def test_sign_in_rejects_replayed_authenticator_code(self):
         with patch("django.utils.timezone.now", return_value=self.sign_in_at):
             first = self.sign_in()
@@ -120,6 +147,40 @@ class CustomerSignInTests(TestCase):
         self.assertEqual(first.status_code, 302)
         self.assertEqual(replay.status_code, 200)
         self.assertContains(replay, "Email, password, or authenticator code was not accepted.")
+
+    def test_account_lockout_blocks_sign_in_until_the_window_expires(self):
+        with patch("django.utils.timezone.now", return_value=self.sign_in_at):
+            for _ in range(5):
+                response = self.sign_in(password="Wrong!Passphrase")
+                self.assertContains(response, "Email, password, or authenticator code was not accepted.")
+            blocked = self.sign_in()
+        self.assertContains(blocked, "Email, password, or authenticator code was not accepted.")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertEqual(SignInLockoutNotice.objects.filter(lockout__account=self.account).count(), 1)
+
+        after_lockout = self.sign_in_at + timedelta(minutes=30)
+        with patch("django.utils.timezone.now", return_value=after_lockout):
+            accepted = self.sign_in(code=self.totp.at(after_lockout))
+        self.assertEqual(accepted.status_code, 302)
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_database_failure_reports_unavailable_without_starting_a_session(self):
+        with self.assertLogs("core.views", level="ERROR"):
+            with patch(
+                "core.views.authenticate_verified_email_password_and_authenticator",
+                side_effect=DatabaseError("synthetic"),
+            ):
+                response = self.sign_in()
+        self.assertContains(response, "Sign-in is temporarily unavailable", status_code=503)
+        self.assertContains(response, 'id="sign-in-errors"', status_code=503)
+        self.assertNotContains(response, TEST_PASSWORD, status_code=503)
+        self.assertNotContains(response, 'name="authenticator_code"', status_code=503)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        with patch("django.utils.timezone.now", return_value=self.sign_in_at):
+            retry = self.sign_in()
+        self.assertEqual(retry.status_code, 302)
+        self.assertIn("_auth_user_id", self.client.session)
 
     def test_sign_out_requires_post_and_clears_session(self):
         with patch("django.utils.timezone.now", return_value=self.sign_in_at):

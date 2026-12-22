@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}Test ticket update - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Test ticket update</h1>
+<div id="support-reopen-error" class="form-errors" tabindex="-1" role="group" aria-labelledby="support-reopen-title">
+  <h2 id="support-reopen-title">The ticket was not confirmed as reopened</h2>
+  <p>{{ message }}</p>
+</div>
+<p><a href="{% url 'support-ticket-detail' ticket_id %}">Open the latest ticket</a></p>
+<script>document.getElementById("support-reopen-error").focus();</script>
+{% endblock %}

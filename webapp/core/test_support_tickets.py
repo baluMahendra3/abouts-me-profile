@@ -332,6 +332,47 @@ class SupportTicketTests(TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "requires isolated PostgreSQL")
 class SupportTicketConcurrencyTests(TransactionTestCase):
+    def test_reopen_and_priority_update_do_not_overwrite_each_other(self):
+        owner = Account.objects.create()
+        ticket = create_ticket(
+            owner=owner, profile_id=None, operation_id=uuid4(),
+            contact_email="synthetic@example.com", category="Example issue",
+            description="Synthetic support request",
+        )
+        SupportTicket.objects.filter(pk=ticket.pk).update(status=SupportTicket.Status.RESOLVED)
+        barrier = Barrier(2)
+
+        def run(action):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    action()
+                    return "success"
+                except TicketConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = (
+                pool.submit(
+                    run, lambda: reopen_owned_ticket(owner=owner, ticket_id=ticket.pk, expected_revision=0)
+                ),
+                pool.submit(
+                    run, lambda: set_owned_ticket_priority(
+                        owner=owner, ticket_id=ticket.pk, expected_revision=0, priority="high"
+                    )
+                ),
+            )
+            self.assertCountEqual([future.result(timeout=30) for future in futures], ["success", "conflict"])
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.revision, 1)
+        self.assertIn(
+            (ticket.status, ticket.priority), (("open", "normal"), ("resolved", "high"))
+        )
+        self.assertEqual(TicketNotification.objects.filter(ticket=ticket, revision=1).count(), 1)
+
     def test_ticket_snapshot_and_updates_remain_consistent_during_priority_change(self):
         owner = Account.objects.create()
         ticket = create_ticket(

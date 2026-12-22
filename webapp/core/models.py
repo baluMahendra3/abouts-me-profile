@@ -2,7 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Upper
 
 from core.catalog import DEFAULT_ECONOMY_APPEARANCE
 from core.profile_content import MAX_SEARCH_DESCRIPTION_LENGTH, MAX_SEARCH_TITLE_LENGTH
@@ -32,6 +32,7 @@ class Draft(models.Model):
     section_order = models.JSONField(default=list)
     section_titles = models.JSONField(default=dict)
     section_texts = models.JSONField(default=dict)
+    contact_actions = models.JSONField(default=dict)
     search_title = models.CharField(max_length=MAX_SEARCH_TITLE_LENGTH, null=True, blank=True)
     search_description = models.CharField(
         max_length=MAX_SEARCH_DESCRIPTION_LENGTH, null=True, blank=True
@@ -126,7 +127,16 @@ class InternalPriceQuote(models.Model):
     profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="internal_quotes")
     operation_id = models.UUIDField(unique=True)
     price_source = models.ForeignKey(EconomyPrice, on_delete=models.PROTECT, related_name="quotes")
+    coupon = models.ForeignKey(
+        "Coupon", on_delete=models.PROTECT, null=True, blank=True, related_name="internal_quotes"
+    )
+    coupon_code_snapshot = models.CharField(max_length=64, null=True, blank=True)
+    fixed_discount_paise_snapshot = models.PositiveBigIntegerField(null=True, blank=True)
+    percentage_discount_snapshot = models.DecimalField(
+        max_digits=7, decimal_places=4, null=True, blank=True
+    )
     profile_price_paise = models.PositiveBigIntegerField()
+    discount_paise = models.PositiveBigIntegerField(default=0)
     tax_paise = models.PositiveBigIntegerField()
     domain_fee_paise = models.PositiveBigIntegerField()
     processing_fee_paise = models.PositiveBigIntegerField()
@@ -139,16 +149,87 @@ class InternalPriceQuote(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=models.Q(currency="INR"), name="internal_quote_currency_inr")
+            models.CheckConstraint(condition=models.Q(currency="INR"), name="internal_quote_currency_inr"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        coupon__isnull=True, coupon_code_snapshot__isnull=True,
+                        fixed_discount_paise_snapshot__isnull=True,
+                        percentage_discount_snapshot__isnull=True, discount_paise=0,
+                    )
+                    | (
+                        models.Q(coupon__isnull=False, coupon_code_snapshot__isnull=False)
+                        & ~models.Q(coupon_code_snapshot="")
+                        & models.Q(coupon_code_snapshot=Upper("coupon_code_snapshot"))
+                        & (
+                            models.Q(
+                                fixed_discount_paise_snapshot__isnull=False,
+                                percentage_discount_snapshot__isnull=True,
+                            )
+                            | models.Q(
+                                fixed_discount_paise_snapshot__isnull=True,
+                                percentage_discount_snapshot__isnull=False,
+                            )
+                        )
+                    )
+                ),
+                name="internal_quote_coupon_shape",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(discount_paise__lte=models.F("profile_price_paise")),
+                name="internal_quote_discount_lte_price",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(percentage_discount_snapshot__isnull=True)
+                    | models.Q(
+                        percentage_discount_snapshot__gte=0,
+                        percentage_discount_snapshot__lte=100,
+                    )
+                ),
+                name="internal_quote_percentage_range",
+            ),
         ]
 
 
 class Coupon(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=64, null=True, blank=True)
+    creation_operation_id = models.UUIDField(unique=True, null=True, blank=True)
+    fixed_discount_paise = models.PositiveBigIntegerField(null=True, blank=True)
+    percentage_discount = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
     usage_limit = models.PositiveBigIntegerField(null=True, blank=True)
     all_customers = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(code__isnull=True)
+                    | (~models.Q(code="") & models.Q(code=Upper("code")))
+                ),
+                name="coupon_code_canonical",
+            ),
+            models.UniqueConstraint(
+                Lower("code"), condition=models.Q(code__isnull=False), name="coupon_code_ci_uq"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(fixed_discount_paise__isnull=True)
+                    | models.Q(percentage_discount__isnull=True)
+                ),
+                name="coupon_one_discount",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(percentage_discount__isnull=True)
+                    | models.Q(percentage_discount__gte=0, percentage_discount__lte=100)
+                ),
+                name="coupon_percentage_range",
+            ),
+        ]
 
 
 class CouponEligibleAccount(models.Model):

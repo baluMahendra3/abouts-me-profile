@@ -5,12 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Service temporarily unavailable - abouts.me</title>
   <style>
-    body { margin: 0; padding: 2rem 1.5rem; color: #17233c; background: #f5f7fb; font: 1rem/1.6 system-ui, sans-serif; }
-    main { max-width: 40rem; margin: auto; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 2rem 1rem; color: #1b1b25; background: #f8f8fb; font: 1rem/1.6 system-ui, sans-serif; }
+    main { max-width: 40rem; margin: 8vh auto; padding: clamp(1.5rem, 5vw, 3rem); border: 1px solid #dedee7; border-radius: 1.2rem; background: white; box-shadow: 0 16px 42px rgba(32,29,65,.07); }
+    .brand { display: inline-block; padding: .35rem .7rem; border-radius: .6rem; background: #eeecfb; color: #443589; font-weight: 800; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; letter-spacing: -.04em; }
   </style>
 </head>
 <body>
   <main>
+    <span class="brand">abouts.me</span>
     <h1>Service temporarily unavailable</h1>
     <p>We're sorry, abouts.me is temporarily unavailable. Please try again later.</p>
   </main>

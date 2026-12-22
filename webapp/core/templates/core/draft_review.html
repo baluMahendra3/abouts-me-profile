@@ -1,0 +1,52 @@
+{% extends "core/base.html" %}
+{% block title %}Review saved draft - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Review saved draft</h1>
+<p class="notice">This review does not publish or reserve anything. It checks only the last saved draft and can become stale.</p>
+<p><a href="{% url 'draft-editor' %}">Back to your draft</a></p>
+<p>Saved draft revision: {{ review.revision }}</p>
+<section aria-labelledby="content-review-title">
+  <h2 id="content-review-title">Content</h2>
+  {% if review.content_errors %}
+  <p>Content needs attention:</p>
+  <ul>
+    {% for error in review.content_errors %}
+    <li>{% if error.field_id %}<a href="{% url 'draft-editor' %}#{{ error.field_id }}">{{ error.message }}</a>{% else %}{{ error.message }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>Content checks passed for the currently implemented text and template rules.</p>
+  {% endif %}
+</section>
+<section aria-labelledby="address-review-title">
+  <h2 id="address-review-title">Address</h2>
+  {% if not review.address_present %}
+    {% if review.target_profile %}
+    <p>No new address choice is saved. Any existing reservation must be checked separately.</p>
+    {% else %}
+    <p><a href="{% url 'draft-editor' %}#id_desired_address">Choose an address before publication.</a></p>
+    {% endif %}
+  {% elif review.address_errors %}
+  <p>Address needs attention:</p>
+  <ul>{% for error in review.address_errors %}<li><a href="{% url 'draft-editor' %}#id_desired_address">{{ error }}</a></li>{% endfor %}</ul>
+  {% else %}
+    {% if availability_error %}
+  <p>Address format is valid. Address availability could not be checked. Try again; no reservation was made.</p>
+    {% elif availability == "unreserved" %}
+  <p>Address format is valid. This address is not currently reserved. This is a point-in-time check, not a reservation.</p>
+    {% elif availability == "target_profile" %}
+  <p>Address format is valid. This address is already reserved for this profile. This is a point-in-time check, not publication authorization.</p>
+    {% elif availability == "reserved" %}
+  <p>Address format is valid. This address is reserved. The check does not identify its owner.</p>
+    {% else %}
+  <p>Address format is valid. Availability and reservation were not checked.</p>
+    {% endif %}
+  {% endif %}
+</section>
+<section aria-labelledby="publication-review-title">
+  <h2 id="publication-review-title">Publication prerequisites</h2>
+  <p>Email and authenticator records are not checked by this review.</p>
+  <p>Mobile verification, payment and publication are not implemented. Further authorization, privacy and security checks are required.</p>
+</section>
+{% endblock %}

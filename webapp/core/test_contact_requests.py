@@ -1,12 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from threading import Barrier, Event
+from time import monotonic, sleep
 from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, close_old_connections, connection, connections
+from django.db import DatabaseError, close_old_connections, connection, connections, transaction
 from django.db.models.query import QuerySet
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
@@ -374,6 +375,75 @@ class ContactRequestConcurrencyTests(TransactionTestCase):
             futures = [pool.submit(mark) for _ in range(2)]
             outcomes = [future.result(timeout=30) for future in futures]
         self.assertCountEqual(outcomes, ["updated", "conflict"])
+        request.refresh_from_db()
+        self.assertEqual((request.is_read, request.revision), (True, 1))
+
+    def test_waiting_read_update_rechecks_revision_after_competing_commit(self):
+        owner = Account.objects.create()
+        profile = Profile.objects.create(owner=owner)
+        set_contact_form_enabled(owner=owner, profile_id=profile.pk, expected_revision=0, enabled=True)
+        request, _ = create_contact_request(
+            owner=owner, profile_id=profile.pk, operation_id=uuid4(),
+            visitor_name="Synthetic visitor", visitor_email="synthetic@example.com",
+            message="Synthetic contact request", disclosure_accepted=True,
+        )
+        first_updated = Event()
+        release_first = Event()
+        second_ready = Event()
+        backend_pids = []
+
+        def first_writer():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    revision = set_contact_read_state(
+                        owner=owner, request_id=request.pk, expected_revision=0, is_read=True
+                    )
+                    first_updated.set()
+                    if not release_first.wait(timeout=20):
+                        raise TimeoutError("Competing update did not reach the lock.")
+                return revision
+            finally:
+                connections["default"].close()
+
+        def second_writer():
+            close_old_connections()
+            try:
+                if not first_updated.wait(timeout=10):
+                    raise TimeoutError("First update did not complete.")
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    backend_pids.append(cursor.fetchone()[0])
+                second_ready.set()
+                try:
+                    set_contact_read_state(
+                        owner=owner, request_id=request.pk, expected_revision=0, is_read=True
+                    )
+                    return "updated"
+                except ContactConflict:
+                    return "conflict"
+            finally:
+                connections["default"].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(first_writer)
+            second = pool.submit(second_writer)
+            try:
+                self.assertTrue(second_ready.wait(timeout=10), "Second connection did not start.")
+                deadline = monotonic() + 10
+                blocked = False
+                while monotonic() < deadline:
+                    with connection.cursor() as cursor:
+                        cursor.execute("SELECT pg_blocking_pids(%s)", [backend_pids[0]])
+                        blocked = bool(cursor.fetchone()[0])
+                    if blocked:
+                        break
+                    sleep(0.05)
+                self.assertTrue(blocked, "Competing update did not wait for the first transaction.")
+            finally:
+                release_first.set()
+            self.assertEqual(first.result(timeout=30), 1)
+            self.assertEqual(second.result(timeout=30), "conflict")
         request.refresh_from_db()
         self.assertEqual((request.is_read, request.revision), (True, 1))
 

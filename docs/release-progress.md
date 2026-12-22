@@ -104,6 +104,8 @@ Snapshot: 18 December 2026. Source of business rules and full details: [business
 
 **22 December 2026 pre-push verification of local increments:** The full isolated SQLite suite ran 655 tests with 60 skipped; `pip check`, the Django system check and migration-drift check passed. No existing database was migrated. PostgreSQL CI and deployment for these later changes remain unverified.
 
+**22 December 2026 PostgreSQL CI concurrency follow-up:** [CI run 51031295382](https://github.com/baluMahendra3/abouts-me-profile/actions/runs/51031295382) passed Windows/SQLite but failed the PostgreSQL full suite: two competing contact read-state updates both reported success, although the later focused contact diagnostic passed. The owner-filtered update has been changed so the expected revision remains in the outer update predicate, and a PostgreSQL test now waits for a competing transaction's lock before checking the stale update. Forty-three local contact tests ran with six PostgreSQL tests skipped. PostgreSQL verification of this follow-up and deployment remain pending.
+
 ## Release 1: Economy launch
 
 Full details and exact rules remain in [first-release scope](business-context.md#first-release-scope), [requirements](business-context.md#requirements-and-acceptance-criteria), and their linked subsections. A first-release listing does not resolve unspecified details or authorize provisional enhancements.

@@ -196,22 +196,22 @@ def set_contact_read_state(
     if type(is_read) is not bool:
         raise ValueError("Read state must be true or false.")
     owner_id = _owner_id(owner)
-    contact = ContactRequest.objects.filter(
-        pk=request_id, profile__owner_id=owner_id, revision=expected_revision
-    ).first()
+    # Keep the revision predicate on the updated row, not in a self-join subquery.
+    owned_profiles = Profile.objects.filter(owner_id=owner_id).values("pk")
+    current = ContactRequest.objects.filter(
+        pk=request_id, profile_id__in=owned_profiles, revision=expected_revision
+    )
+    contact = current.first()
     if contact is None:
         raise ContactConflict("Contact request is unavailable or has changed.")
     if contact.is_read is is_read:
-        matched = ContactRequest.objects.filter(
-            pk=request_id, profile__owner_id=owner_id,
-            revision=expected_revision, is_read=is_read,
-        ).update(is_read=is_read)
+        matched = current.filter(is_read=is_read).update(is_read=is_read)
         if matched != 1:
             raise ContactConflict("Contact request is unavailable or has changed.")
         return expected_revision
-    updated = ContactRequest.objects.filter(
-        pk=request_id, profile__owner_id=owner_id, revision=expected_revision
-    ).update(is_read=is_read, revision=F("revision") + 1, updated_at=timezone.now())
+    updated = current.update(
+        is_read=is_read, revision=F("revision") + 1, updated_at=timezone.now()
+    )
     if updated != 1:
         raise ContactConflict("Contact request is unavailable or has changed.")
     return expected_revision + 1

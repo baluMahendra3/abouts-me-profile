@@ -54,7 +54,7 @@ class AddressAvailabilityViewTests(TestCase):
         taken = self.client.post(self.check_url, {"name": "TAKEN-NAME"})
         self.assertEqual(taken.json(), {"status": "reserved", "name": "taken-name"})
         with patch("core.address_views.address_is_available") as availability:
-            for name in ("bad_name", "admin", "account", "abcd"):
+            for name in ("bad_name", "admin", "account", "abcd", "\u212aabcd"):
                 with self.subTest(name=name):
                     invalid = self.client.post(self.check_url, {"name": name})
                     self.assertEqual(invalid.status_code, 400)

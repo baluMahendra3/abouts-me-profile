@@ -22,6 +22,22 @@
     <p>View test tickets. They are not sent to a support team.</p>
     <a href="{% url 'support-ticket-list' %}">Support tickets</a>
   </li>
+  {% if feedback_test_enabled and user.is_staff and perms.core.view_testfeedback %}
+  <li class="card account-card">
+    <span class="badge">TEST REVIEW</span>
+    <h2>Test feedback</h2>
+    <p>Review synthetic test entries. No feedback is delivered to support.</p>
+    <a href="{% url 'test-feedback-list' %}">Open test feedback inbox</a>
+  </li>
+  {% endif %}
+  {% if profile_report_test_enabled and user.is_staff and perms.core.view_testprofilereport %}
+  <li class="card account-card">
+    <span class="badge">TEST REVIEW</span>
+    <h2>Test profile reports</h2>
+    <p>Review synthetic reports. No moderation or notification is performed.</p>
+    <a href="{% url 'test-profile-report-list' %}">Open test report inbox</a>
+  </li>
+  {% endif %}
 </ul>
 <form class="action-form" method="post" action="{% url 'sign-out' %}">
   {% csrf_token %}

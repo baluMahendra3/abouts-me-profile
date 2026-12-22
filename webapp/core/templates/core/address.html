@@ -10,7 +10,7 @@
 <form id="address-form" method="post">
   {% csrf_token %}
   <p><label for="id_name">Profile address name</label></p>
-  <p id="address-hint">Use 5 to 100 letters, numbers or hyphens. Do not start or end with a hyphen. Uppercase letters become lowercase.</p>
+  <p id="address-hint">Use 5 to 100 letters A-Z, numbers 0-9 or hyphens. Do not start or end with a hyphen. Uppercase letters become lowercase.</p>
   {% if form.name.errors %}
   <div id="address-error" role="alert">
     {% for error in form.name.errors %}<p>{{ error }}</p>{% endfor %}
@@ -18,7 +18,7 @@
   {% endif %}
   <input id="id_name" name="name" type="text" value="{{ form.name.value|default_if_none:'' }}"
          aria-describedby="address-hint{% if form.name.errors %} address-error{% endif %}{% if availability_enabled %} address-live-status{% endif %}"
-         {% if form.name.errors %}aria-invalid="true"{% endif %} required>
+         {% if form.name.errors %}aria-invalid="true" autofocus{% endif %} required>
   {% if availability_enabled %}<p id="address-live-status" role="status" aria-live="polite"></p>{% endif %}
   <p><button type="submit">{% if availability_enabled %}Check availability{% else %}Check format{% endif %}</button></p>
 </form>

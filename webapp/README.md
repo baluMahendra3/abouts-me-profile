@@ -148,6 +148,37 @@ example.com, example.org and example.net are accepted. It records an unlinked
 test ticket and an idempotent retry reference, but sends no email, provides no
 guest tracking, and does not deliver requests to support. Profile references are
 rejected. It has no production abuse controls or privacy approval.
+Test feedback is separately disabled by default. Set
+`ABOUTS_FEEDBACK_TEST_ENABLED=1` before startup to use the synthetic-only form;
+names must start with Synthetic or Example and emails must use example.com,
+example.org or example.net. The message field cannot prevent real information
+from being entered, so never use real customer data. Matching operation-ID
+retries return the same entry; conflicting retries fail. No feedback or email
+is delivered, and guest tracking is unavailable.
+The test inbox also requires `ABOUTS_CUSTOMER_SIGN_IN_ENABLED=1`, an active
+staff session and the `core.view_testfeedback` permission. This is not a
+production staff authorization, MFA, audit or retention solution. Abuse
+controls, privacy review and production delivery remain open. The additive
+feedback migration was tested only with synthetic in-memory SQLite data; it
+was not applied to an existing database or verified on PostgreSQL. Rolling it
+back would discard stored entries and requires backup and approval.
+Internal [test profile-report intake](core/profile_reports.py) stores a reason,
+details and reserved example-domain email for an existing profile, with
+matching operation-ID retries. Its read-only test-review inbox is disabled by
+default; enabling `ABOUTS_PROFILE_REPORT_TEST_ENABLED=1` also requires the
+development sign-in flag, an active staff session and the
+`core.view_testprofilereport` permission (which Django grants to superusers).
+A reviewer cannot access reports
+for profiles owned by the account directly linked to that same user, even as
+a superuser. This does not resolve identity linking or provide production
+staff MFA, audit or authorization. There is no public reporting form,
+delivery, publication check or moderation action. Free text cannot guarantee
+synthetic content; do not use real reports or personal data. Reporter privacy,
+retention, abuse safeguards and PostgreSQL verification remain open. The
+additive migration was tested only in isolated in-memory SQLite.
+Rolling it back would discard stored test reports and requires backup and
+approval; existing test reports also protect their referenced profiles from
+deletion.
 An internal support-hours helper treats two business days as 18 staffed hours
 and requires a supplied holiday calendar. This interpretation and the calendar
 need confirmation; it is not connected to customer response targets.
@@ -156,10 +187,13 @@ lookup, bounded inbox listings, read/unread changes and undelivered notification
 events. A revision-checked owner setting defaults the form off and preserves
 saved requests when disabled. The default-off development account area now
 includes an owner-scoped inbox and profile settings, with UTC timestamps and
-revision-checked changes. These screens use profile IDs because customer profile
-management is not complete. They do not enable a public form or deliver
-messages. Verified disclosure, publication checks, delivery, replies, abuse
-controls and retention remain open; use synthetic data only.
+revision-checked changes. Contact-view database failures return a generic 503.
+When an update's outcome is uncertain, the screen hides its previous state and
+provides a link to check the latest state before retrying. These screens use
+profile IDs because customer profile management is not complete. They do not
+enable a public form or deliver messages. Verified disclosure, publication
+checks, public submission recovery, delivery, replies, abuse controls and
+retention remain open; use synthetic data only.
 An internal content-only check revalidates required fields, template and
 sections against a draft revision. It does not publish, authorize access or
 check contact verification, MFA or payment. It is not a publication gate.
@@ -253,11 +287,15 @@ sign-in route can create a session after those checks; it does not send alerts.
 Records have no automatic retention cleanup; do not use this with real customer
 data before privacy, notification, anti-enumeration and public authentication
 safeguards are designed.
-The address-format checker normalizes case and checks basic name rules and
-reserved names, including the existing `account` route. Tests check current
-literal top-level routes; regular-expression routes and future public routing
-still need review. No existing address is changed or released by this rule;
-any pre-existing `account` reservation needs explicit reconciliation before
+The address-format checker accepts only letters A-Z, digits 0-9 and hyphens,
+normalizes ASCII uppercase and checks reserved names, including the existing
+`account` route. Non-ASCII characters are rejected before case normalization.
+Existing invalid draft choices are retained and reported for correction; no
+reservation is changed. After an invalid manual check, focus returns to the
+address field with the error associated, including without JavaScript. Tests
+check current literal top-level routes;
+regular-expression routes and future public routing still need review.
+Any pre-existing `account` reservation needs explicit reconciliation before
 deployment. By default the checker does not check availability or reserve an address.
 For synthetic development testing only, set
 `ABOUTS_ADDRESS_AVAILABILITY_ENABLED=1` before startup to add a point-in-time
@@ -346,6 +384,6 @@ review security updates and retest both CI environments before changing them.
 A successful run does not establish production readiness.
 `manage.py check --deploy` intentionally reports a Release 1 blocker while
 signup, payment and publication are incomplete, and reports enabled
-development-only customer, address or guest-ticket features. This check is not
-an automatic deployment control if it is skipped; update it only after the
-corresponding functionality and release gates are genuinely complete.
+development-only customer, address, guest-ticket or test-feedback features.
+This check is not an automatic deployment control if it is skipped; update it
+only after the corresponding functionality and release gates are genuinely complete.

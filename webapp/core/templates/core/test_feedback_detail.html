@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}
+{% load tz %}
+{% block title %}Test feedback - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Test feedback</h1>
+<p class="notice">Development testing only. This entry was not sent to a support team.</p>
+<p><a href="{% url 'test-feedback-list' %}">Back to test feedback inbox</a></p>
+<dl>
+  <dt>Reference</dt><dd class="preview-text">{{ feedback.pk }}</dd>
+  <dt>Synthetic name</dt><dd class="preview-text">{{ feedback.name }}</dd>
+  <dt>Synthetic email</dt><dd class="preview-text">{{ feedback.contact_email }}</dd>
+  <dt>Created</dt><dd><time datetime="{{ feedback.created_at|utc|date:'c' }}">{{ feedback.created_at|utc|date:"j M Y, H:i" }} UTC</time></dd>
+</dl>
+<section aria-labelledby="test-feedback-message-title">
+  <h2 id="test-feedback-message-title">Feedback</h2>
+  <p class="preview-text">{{ feedback.message|linebreaksbr }}</p>
+</section>
+{% endblock %}

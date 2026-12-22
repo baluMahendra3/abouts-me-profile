@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+{% load tz %}
+{% block title %}Test profile-report inbox - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Test profile-report inbox</h1>
+<p class="notice">Development testing only. No moderation or notification is performed.</p>
+{% if page.records %}
+<ul class="cards">
+  {% for item in page.records %}
+  <li class="card">
+    <h2><a href="{% url 'test-profile-report-detail' item.report_id %}">Test report {{ item.report_id }}</a></h2>
+    <p>Created <time datetime="{{ item.created_at|utc|date:'c' }}">{{ item.created_at|utc|date:"j M Y, H:i" }} UTC</time></p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">No test reports are available on this page.</p>
+{% endif %}
+{% if next_url %}<p><a href="{{ next_url }}">Older test reports</a></p>{% endif %}
+{% endblock %}

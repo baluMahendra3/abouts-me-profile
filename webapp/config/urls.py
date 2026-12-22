@@ -8,7 +8,9 @@ from core.contact_views import (
     contact_settings,
 )
 from core.draft_views import draft_editor, draft_preview, draft_review
+from core.feedback_views import test_feedback_create, test_feedback_detail, test_feedback_list
 from core.health import database_connectivity, liveness
+from core.profile_report_views import test_profile_report_detail, test_profile_report_list
 from core.support_views import (
     guest_support_ticket_create,
     support_ticket_create,
@@ -48,6 +50,15 @@ urlpatterns = [
     path("account/support/<uuid:ticket_id>/", support_ticket_detail, name="support-ticket-detail"),
     path("account/support/<uuid:ticket_id>/reopen/", support_ticket_reopen, name="support-ticket-reopen"),
     path("support/test-ticket/", guest_support_ticket_create, name="support-guest-create"),
+    path("support/test-feedback/", test_feedback_create, name="test-feedback-create"),
+    path("support/test-feedback/inbox/", test_feedback_list, name="test-feedback-list"),
+    path("support/test-feedback/<uuid:feedback_id>/", test_feedback_detail, name="test-feedback-detail"),
+    path("support/test-reports/", test_profile_report_list, name="test-profile-report-list"),
+    path(
+        "support/test-reports/<uuid:report_id>/",
+        test_profile_report_detail,
+        name="test-profile-report-detail",
+    ),
     path("account/sign-out/", sign_out, name="sign-out"),
     path("templates/", template_catalog, name="template-catalog"),
     path("templates/<slug:slug>/", template_preview, name="template-preview"),

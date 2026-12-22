@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+{% load tz %}
+{% block title %}Test feedback inbox - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Test feedback inbox</h1>
+<p class="notice">Development testing only. These entries are synthetic and are not delivered to a support team.</p>
+{% if page.records %}
+<ul class="cards">
+  {% for item in page.records %}
+  <li class="card">
+    <h2><a href="{% url 'test-feedback-detail' item.feedback_id %}">Test feedback {{ item.feedback_id }}</a></h2>
+    <p>Created <time datetime="{{ item.created_at|utc|date:'c' }}">{{ item.created_at|utc|date:"j M Y, H:i" }} UTC</time></p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">No test feedback is available on this page.</p>
+{% endif %}
+{% if next_url %}<p><a href="{{ next_url }}">Older test feedback</a></p>{% endif %}
+{% endblock %}

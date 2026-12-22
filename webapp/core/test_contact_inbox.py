@@ -8,6 +8,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from core.contact_requests import ContactConflict, set_contact_form_enabled, set_contact_read_state
 from core.models import Account, ContactRequest, Profile
 
 
@@ -142,6 +143,29 @@ class ContactInboxViewTests(TestCase):
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.contact_form_enabled)
 
+    def test_uncertain_setting_update_requires_checking_fresh_state(self):
+        def update_then_fail(**kwargs):
+            set_contact_form_enabled(**kwargs)
+            raise DatabaseError("synthetic private database detail")
+
+        with self.assertLogs("core.contact_views", level="ERROR") as logs:
+            with patch("core.contact_views.set_contact_form_enabled", side_effect=update_then_fail):
+                response = self.client.post(
+                    self.profile_settings_url, {"revision": 0, "state": "enabled"}
+                )
+        self.assertContains(response, "Unknown until checked", status_code=503)
+        self.assertContains(response, 'Check current setting', status_code=503)
+        self.assertContains(response, f'href="{self.profile_settings_url}"', status_code=503)
+        self.assertNotContains(response, 'name="state"', status_code=503)
+        self.assertNotContains(response, "synthetic private database detail", status_code=503)
+        self.assertNotIn("synthetic private database detail", " ".join(logs.output))
+        latest = self.client.get(self.profile_settings_url)
+        self.assertContains(latest, "Enabled")
+        self.profile.refresh_from_db()
+        self.assertEqual(
+            (self.profile.contact_form_enabled, self.profile.contact_form_revision), (True, 1)
+        )
+
     def test_received_time_is_explicitly_utc(self):
         instant = datetime(2026, 1, 1, 12, 0, tzinfo=datetime_timezone.utc)
         ContactRequest.objects.filter(pk=self.contact.pk).update(created_at=instant)
@@ -216,6 +240,82 @@ class ContactInboxViewTests(TestCase):
         self.assertNotContains(response, 'name="state"', status_code=503)
         self.contact.refresh_from_db()
         self.assertEqual((self.contact.is_read, self.contact.revision), (False, 0))
+
+    def test_uncertain_read_update_requires_checking_fresh_state(self):
+        def update_then_fail(**kwargs):
+            set_contact_read_state(**kwargs)
+            raise DatabaseError("synthetic private database detail")
+
+        with self.assertLogs("core.contact_views", level="ERROR") as logs:
+            with patch("core.contact_views.set_contact_read_state", side_effect=update_then_fail):
+                response = self.client.post(self.detail_url, {"revision": 0, "state": "read"})
+        self.assertContains(response, "Unknown until checked", status_code=503)
+        self.assertContains(response, "Check current read state", status_code=503)
+        self.assertContains(response, f'href="{self.detail_url}"', status_code=503)
+        self.assertNotContains(response, 'name="state"', status_code=503)
+        self.assertNotContains(response, "synthetic private database detail", status_code=503)
+        self.assertNotIn("synthetic private database detail", " ".join(logs.output))
+        latest = self.client.get(self.detail_url)
+        self.assertContains(latest, "Mark unread")
+        self.contact.refresh_from_db()
+        self.assertEqual((self.contact.is_read, self.contact.revision), (True, 1))
+
+    def test_contact_pages_report_lookup_outages_without_private_details(self):
+        for url, target in (
+            (self.inbox_url, "core.contact_views.list_owned_contact_requests"),
+            (self.detail_url, "core.contact_views.get_owned_contact_request"),
+            (self.settings_url, "core.contact_views.Profile.objects.filter"),
+            (self.profile_settings_url, "core.contact_views._owned_profile"),
+            (self.inbox_url, "core.contact_views.render"),
+        ):
+            with self.subTest(url=url), self.assertLogs("core.contact_views", level="ERROR") as logs:
+                with patch(target, side_effect=DatabaseError("synthetic private database detail")):
+                    response = self.client.get(url)
+                self.assertContains(response, "temporarily unavailable", status_code=503)
+                self.assertNotContains(response, "synthetic private database detail", status_code=503)
+                self.assertNotContains(response, "Private synthetic message", status_code=503)
+                self.assertNotIn("synthetic private database detail", " ".join(logs.output))
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                self.assertEqual(response.headers["X-Robots-Tag"], "noindex, nofollow")
+                self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
+
+    def test_contact_pages_report_authentication_lookup_outages(self):
+        for method, url, data in (
+            ("get", self.inbox_url, {}),
+            ("get", self.detail_url, {}),
+            ("get", self.settings_url, {}),
+            ("get", self.profile_settings_url, {}),
+            ("post", self.detail_url, {"revision": 0, "state": "read"}),
+            ("post", self.profile_settings_url, {"revision": 0, "state": "enabled"}),
+        ):
+            with self.subTest(method=method, url=url), self.assertLogs("core.contact_views", level="ERROR"):
+                with patch("django.contrib.auth.get_user", side_effect=DatabaseError):
+                    response = getattr(self.client, method)(url, data)
+                self.assertContains(response, "temporarily unavailable", status_code=503)
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                self.assertEqual(response.headers["X-Robots-Tag"], "noindex, nofollow")
+        self.contact.refresh_from_db()
+        self.profile.refresh_from_db()
+        self.assertFalse(self.contact.is_read)
+        self.assertFalse(self.profile.contact_form_enabled)
+
+    def test_outage_while_reloading_a_conflict_is_handled(self):
+        for url, lookup, record, update, state in (
+            (
+                self.detail_url, "core.contact_views._owned_contact", self.contact,
+                "core.contact_views.set_contact_read_state", "read",
+            ),
+            (
+                self.profile_settings_url, "core.contact_views._owned_profile", self.profile,
+                "core.contact_views.set_contact_form_enabled", "enabled",
+            ),
+        ):
+            with self.subTest(url=url), self.assertLogs("core.contact_views", level="ERROR"):
+                with patch(lookup, side_effect=[record, DatabaseError]):
+                    with patch(update, side_effect=ContactConflict):
+                        response = self.client.post(url, {"revision": 0, "state": state})
+                self.assertContains(response, "temporarily unavailable", status_code=503)
+                self.assertNotContains(response, "Private synthetic message", status_code=503)
 
     def test_post_requires_csrf(self):
         client = Client(enforce_csrf_checks=True)

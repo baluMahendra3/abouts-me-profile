@@ -72,6 +72,21 @@ class DraftReviewTests(TestCase):
         self.assertEqual(draft.desired_address, "my-")
 
     @override_settings(ABOUTS_ADDRESS_AVAILABILITY_ENABLED=True)
+    def test_non_ascii_address_is_reported_without_discarding_or_checking_it(self):
+        draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
+        set_draft_desired_address(
+            owner=self.owner, draft_id=draft.pk, expected_revision=0, name="\u212aabcd"
+        )
+        with patch("core.draft_views.draft_address_reservation_status") as availability:
+            response = self.client.get(self.url)
+        availability.assert_not_called()
+        self.assertContains(response, "Address needs attention")
+        self.assertContains(response, f'{reverse("draft-editor")}#id_desired_address')
+        draft.refresh_from_db()
+        self.assertEqual(draft.desired_address, "\u212aabcd")
+        self.assertFalse(ProfileAddress.objects.exists())
+
+    @override_settings(ABOUTS_ADDRESS_AVAILABILITY_ENABLED=True)
     def test_available_address_is_only_a_point_in_time_check(self):
         draft = create_draft(owner=self.owner, content=self.content, template_slug="general-simple")
         set_draft_desired_address(

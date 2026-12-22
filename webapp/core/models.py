@@ -20,6 +20,15 @@ class Account(models.Model):
     )
 
 
+class TestFeedback(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    operation_id = models.UUIDField(unique=True)
+    name = models.CharField(max_length=100)
+    contact_email = models.CharField(max_length=254)
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class Draft(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.OneToOneField(Account, on_delete=models.PROTECT, related_name="draft")
@@ -63,6 +72,34 @@ class Profile(models.Model):
     contact_form_enabled = models.BooleanField(default=False)
     contact_form_revision = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class TestProfileReport(models.Model):
+    class Reason(models.TextChoices):
+        ILLEGAL_CONTENT = "illegal_content", "Illegal content"
+        IMPERSONATION = "impersonation", "Impersonation"
+        RIGHTS_INFRINGEMENT = "rights_infringement", "Rights infringement"
+        OTHER = "other", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey(Profile, on_delete=models.PROTECT, related_name="+")
+    operation_id = models.UUIDField(unique=True)
+    reason = models.CharField(max_length=32, choices=Reason.choices)
+    details = models.TextField()
+    contact_email = models.CharField(max_length=254)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    reason__in=(
+                        "illegal_content", "impersonation", "rights_infringement", "other",
+                    )
+                ),
+                name="test_profile_report_reason_valid",
+            ),
+        ]
 
 
 class ContactRequest(models.Model):

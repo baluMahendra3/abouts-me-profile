@@ -10,6 +10,7 @@
   <h2>Read state update needs attention</h2>
   {{ form.non_field_errors }}
   {% for field in form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
+  {% if outcome_uncertain %}<p><a href="{% url 'contact-detail' contact.pk %}">Check current read state</a></p>{% endif %}
 </div>
 {% endif %}
 <dl>
@@ -17,7 +18,7 @@
   <dt>Email</dt><dd class="preview-text">{{ contact.visitor_email }}</dd>
   <dt>Received</dt><dd><time datetime="{{ contact.created_at|utc|date:'c' }}">{{ contact.created_at|utc|date:"j M Y, H:i" }} UTC</time></dd>
   <dt>Profile reference</dt><dd class="preview-text">{{ contact.profile_id }}</dd>
-  <dt>Status</dt><dd>{% if contact.is_read %}Read{% else %}Unread{% endif %}</dd>
+  <dt>Status</dt><dd>{% if outcome_uncertain %}Unknown until checked{% elif contact.is_read %}Read{% else %}Unread{% endif %}</dd>
 </dl>
 <section aria-labelledby="contact-message-title">
   <h2 id="contact-message-title">Message</h2>

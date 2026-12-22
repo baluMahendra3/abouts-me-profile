@@ -11,11 +11,15 @@ class ProfileAddressForm(forms.Form):
     name = forms.CharField(label="Profile address name", min_length=5, max_length=100, strip=False)
 
     def clean_name(self):
-        name = self.cleaned_data["name"].lower()
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*[a-z0-9]", name):
+        value = self.cleaned_data["name"]
+        if not value.isascii() or not re.fullmatch(
+            r"[a-z0-9][a-z0-9-]*[a-z0-9]", value.lower()
+        ):
             raise ValidationError(
-                "Use only letters, numbers and hyphens, with no hyphen at either end."
+                "Use only letters, numbers and hyphens, with no hyphen at either end. "
+                "Letters must be A-Z."
             )
+        name = value.lower()
         if name in RESERVED_NAMES:
             raise ValidationError("This name is reserved for the platform.")
         return name

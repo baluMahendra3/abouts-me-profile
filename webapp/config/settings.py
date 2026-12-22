@@ -67,6 +67,20 @@ def guest_support_test_enabled():
     return value == "1"
 
 
+def feedback_test_enabled():
+    value = os.environ.get("ABOUTS_FEEDBACK_TEST_ENABLED", "0")
+    if value not in ("0", "1"):
+        raise ImproperlyConfigured("ABOUTS_FEEDBACK_TEST_ENABLED must be 0 or 1")
+    return value == "1"
+
+
+def profile_report_test_enabled():
+    value = os.environ.get("ABOUTS_PROFILE_REPORT_TEST_ENABLED", "0")
+    if value not in ("0", "1"):
+        raise ImproperlyConfigured("ABOUTS_PROFILE_REPORT_TEST_ENABLED must be 0 or 1")
+    return value == "1"
+
+
 SECRET_KEY = required_env("ABOUTS_SECRET_KEY")
 DEBUG = os.environ.get("ABOUTS_DEBUG") == "1"
 ABOUTS_MAINTENANCE_MODE = maintenance_mode_enabled()
@@ -74,6 +88,8 @@ ABOUTS_CUSTOMER_SIGN_IN_ENABLED = customer_sign_in_enabled()
 ABOUTS_HEALTH_ENDPOINTS_ENABLED = health_endpoints_enabled()
 ABOUTS_ADDRESS_AVAILABILITY_ENABLED = address_availability_enabled()
 ABOUTS_GUEST_SUPPORT_TEST_ENABLED = guest_support_test_enabled()
+ABOUTS_FEEDBACK_TEST_ENABLED = feedback_test_enabled()
+ABOUTS_PROFILE_REPORT_TEST_ENABLED = profile_report_test_enabled()
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get(

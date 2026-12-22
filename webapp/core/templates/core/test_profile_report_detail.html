@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}
+{% load tz %}
+{% block title %}Test profile report - abouts.me{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<h1>Test profile report</h1>
+<p class="notice">Development testing only. This report does not notify anyone or change a profile.</p>
+<p><a href="{% url 'test-profile-report-list' %}">Back to test report inbox</a></p>
+<dl>
+  <dt>Report reference</dt><dd class="preview-text">{{ report.pk }}</dd>
+  <dt>Profile reference</dt><dd class="preview-text">{{ report.profile_id }}</dd>
+  <dt>Reason</dt><dd>{{ report.get_reason_display }}</dd>
+  <dt>Synthetic contact email</dt><dd class="preview-text">{{ report.contact_email }}</dd>
+  <dt>Created</dt><dd><time datetime="{{ report.created_at|utc|date:'c' }}">{{ report.created_at|utc|date:"j M Y, H:i" }} UTC</time></dd>
+</dl>
+<section aria-labelledby="test-report-details-title">
+  <h2 id="test-report-details-title">Synthetic details</h2>
+  <p class="preview-text">{{ report.details|linebreaksbr }}</p>
+</section>
+{% endblock %}

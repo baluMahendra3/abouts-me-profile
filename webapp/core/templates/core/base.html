@@ -94,7 +94,7 @@
     input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]),
     select, textarea {
       width: min(100%, 38rem); max-width: 100%; margin-top: .3rem; padding: .7rem .8rem;
-      border: 1px solid #aaaab9; border-radius: .6rem; background: white; color: var(--ink);
+      border: 1px solid #767681; border-radius: .6rem; background: white; color: var(--ink);
       font: inherit;
     }
     input[type="checkbox"], input[type="radio"] { accent-color: #5142bb; }
@@ -570,6 +570,9 @@
         <li><a href="{% url 'address-format' %}">Address format</a></li>
         {% if guest_support_test_enabled %}
           <li><a href="{% url 'support-guest-create' %}">Test guest support</a></li>
+        {% endif %}
+        {% if feedback_test_enabled %}
+          <li><a href="{% url 'test-feedback-create' %}">Test feedback</a></li>
         {% endif %}
         {% if customer_sign_in_enabled %}
           {% if user.is_authenticated %}

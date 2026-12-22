@@ -1,9 +1,10 @@
 import logging
+from functools import wraps
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError
-from django.http import Http404, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
@@ -24,6 +25,24 @@ from core.web_pagination import next_page_url, read_page_cursor
 
 logger = logging.getLogger(__name__)
 CONTACT_SETTINGS_PAGE_SIZE = 50
+
+
+def _handle_contact_database_errors(view):
+    @wraps(view)
+    def guarded(request, *args, **kwargs):
+        try:
+            return view(request, *args, **kwargs)
+        except DatabaseError:
+            logger.error("Contact %s failed due to a database error.", view.__name__)
+            return private_response(
+                HttpResponse(
+                    "Contact information is temporarily unavailable. "
+                    "If you attempted an update, check its current state before trying again.",
+                    status=503,
+                )
+            )
+
+    return guarded
 
 
 class ContactStateForm(forms.Form):
@@ -51,6 +70,7 @@ def _owned_profile(owner, profile_id):
 
 @never_cache
 @require_http_methods(["GET"])
+@_handle_contact_database_errors
 def contact_inbox(request):
     owner = customer_account(request)
     if owner is None:
@@ -76,6 +96,7 @@ def contact_inbox(request):
 
 @never_cache
 @require_http_methods(["GET", "POST"])
+@_handle_contact_database_errors
 def contact_detail(request, request_id):
     owner = customer_account(request)
     if owner is None:
@@ -98,7 +119,9 @@ def contact_detail(request, request_id):
                 status = 409
             except DatabaseError:
                 logger.error("Contact read-state update failed due to a database error.")
-                form.add_error(None, "The update could not be confirmed. Refresh to check its state.")
+                form.add_error(
+                    None, "The update could not be confirmed. Check its current state before trying again."
+                )
                 status = 503
                 outcome_uncertain = True
             else:
@@ -116,6 +139,7 @@ def contact_detail(request, request_id):
 
 @never_cache
 @require_http_methods(["GET"])
+@_handle_contact_database_errors
 def contact_settings(request):
     owner = customer_account(request)
     if owner is None:
@@ -142,6 +166,7 @@ def contact_settings(request):
 
 @never_cache
 @require_http_methods(["GET", "POST"])
+@_handle_contact_database_errors
 def contact_profile_settings(request, profile_id):
     owner = customer_account(request)
     if owner is None:
@@ -164,7 +189,9 @@ def contact_profile_settings(request, profile_id):
                 status = 409
             except DatabaseError:
                 logger.error("Contact form setting update failed due to a database error.")
-                form.add_error(None, "The update could not be confirmed. Refresh to check its state.")
+                form.add_error(
+                    None, "The update could not be confirmed. Check its current state before trying again."
+                )
                 status = 503
                 outcome_uncertain = True
             else:

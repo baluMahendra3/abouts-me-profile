@@ -61,7 +61,8 @@ class DraftContentForm(EconomyProfileContentForm):
         label="Desired profile address",
         help_text=(
             "This is an unreserved draft choice. Saving it does not change or release "
-            "an existing profile address. Incomplete input is kept."
+            "an existing profile address. Incomplete input is kept. Valid names use "
+            "letters A-Z, numbers and hyphens."
         ),
     )
     appearance_preset = forms.ChoiceField(

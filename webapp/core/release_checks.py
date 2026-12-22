@@ -27,6 +27,16 @@ def release_readiness_checks(app_configs, **kwargs):
             "abouts.E004",
             "Guest test-ticket creation is enabled.",
         ),
+        (
+            settings.ABOUTS_FEEDBACK_TEST_ENABLED,
+            "abouts.E005",
+            "Test feedback collection is enabled.",
+        ),
+        (
+            settings.ABOUTS_PROFILE_REPORT_TEST_ENABLED,
+            "abouts.E006",
+            "Test profile-report review is enabled.",
+        ),
     ):
         if enabled:
             errors.append(Error(message, hint="Disable this development-only feature.", id=identifier))

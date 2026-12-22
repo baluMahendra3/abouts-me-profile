@@ -24,6 +24,7 @@ from core.support_tickets import (
     reopen_owned_ticket,
     set_owned_ticket_priority,
 )
+from core.synthetic_inputs import normalize_synthetic_email
 from core.web_pagination import next_page_url, read_page_cursor
 from identity.email_verification import normalize_email
 from identity.models import VerifiedEmail
@@ -105,10 +106,7 @@ class GuestSupportTicketForm(SupportTicketForm):
         super().__init__(*args, owner=None, **kwargs)
 
     def clean_contact_email(self):
-        normalized, _ = normalize_email(self.cleaned_data["contact_email"])
-        if normalized.rsplit("@", 1)[1] not in ("example.com", "example.org", "example.net"):
-            raise ValidationError("Use a synthetic address at example.com, example.org or example.net.")
-        return normalized
+        return normalize_synthetic_email(self.cleaned_data["contact_email"])
 
 
 def _owned_ticket(owner, ticket_id):

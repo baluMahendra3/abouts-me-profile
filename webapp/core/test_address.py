@@ -43,6 +43,14 @@ class ProfileAddressFormTests(SimpleTestCase):
                 self.assertFalse(form.is_valid())
                 self.assertIn("name", form.errors)
 
+    def test_non_ascii_cannot_become_valid_after_lowercasing(self):
+        for value in ("\u212aabcd", "abcd\u212a"):
+            with self.subTest(value=value):
+                form = ProfileAddressForm({"name": value})
+                self.assertFalse(form.is_valid())
+                self.assertIn("name", form.errors)
+                self.assertIn("A-Z", form.errors["name"][0])
+
     def test_literal_top_level_routes_cannot_be_chosen_as_profile_addresses(self):
         routes = set()
         for pattern in get_resolver().url_patterns:
@@ -63,6 +71,7 @@ class ProfileAddressPageTests(SimpleTestCase):
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "does not check availability or reserve an address")
+        self.assertNotContains(page, " autofocus")
         self.assertIn("no-store", page.headers["Cache-Control"])
 
         result = self.client.post(url, {"name": "My-Profile"})
@@ -76,6 +85,14 @@ class ProfileAddressPageTests(SimpleTestCase):
         self.assertContains(response, 'aria-invalid="true"')
         self.assertContains(response, "Use only letters, numbers and hyphens")
         self.assertNotContains(response, "Availability has not been checked.")
+
+    def test_non_ascii_input_is_preserved_and_not_reported_valid(self):
+        response = self.client.post(reverse("address-format"), {"name": "\u212aabcd"})
+        self.assertContains(response, 'value="\u212aabcd"')
+        self.assertContains(response, "Letters must be A-Z.")
+        self.assertContains(response, 'aria-describedby="address-hint address-error"')
+        self.assertContains(response, 'aria-invalid="true" autofocus')
+        self.assertIsNone(response.context["checked_name"])
 
     def test_csrf_is_required_for_post(self):
         client = Client(enforce_csrf_checks=True)
